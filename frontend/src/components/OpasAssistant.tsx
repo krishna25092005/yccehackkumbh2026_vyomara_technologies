@@ -374,7 +374,7 @@ export function OpasAssistant() {
   }
 
   return (
-    <div className="notranslate no-print fixed bottom-4 right-4 z-40 sm:bottom-5 sm:right-5" translate="no">
+    <div className="no-print fixed bottom-4 right-4 z-40 sm:bottom-5 sm:right-5">
       {open ? (
         <section
           aria-label="OPaS AI Research Assistant"
@@ -387,9 +387,11 @@ export function OpasAssistant() {
                 <Sparkles className="h-4 w-4" aria-hidden />
               </span>
               <div className="min-w-0">
-                <h2 className="truncate text-sm font-semibold leading-tight">OPaS AI</h2>
+                <h2 className="notranslate truncate text-sm font-semibold leading-tight" translate="no">
+                  OPaS AI
+                </h2>
                 <p className="truncate text-[11px] text-white/80">
-                  Live session context · {langMeta.native}
+                  Live session context · <span className="notranslate" translate="no">{langMeta.native}</span>
                 </p>
               </div>
             </div>
@@ -432,7 +434,7 @@ export function OpasAssistant() {
               Organ: {selectedOrgan.toUpperCase()}
             </span>
             {selectedMutation && (
-              <span className="max-w-[150px] truncate rounded-full bg-brand-50 px-2 py-0.5 font-semibold text-brand-700">
+              <span className="notranslate max-w-[150px] truncate rounded-full bg-brand-50 px-2 py-0.5 font-semibold text-brand-700" translate="no">
                 {selectedMutation.mutationCode}
               </span>
             )}
@@ -472,13 +474,14 @@ export function OpasAssistant() {
                 >
                   <div
                     className={cn(
-                      'max-w-[90%] rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed',
+                      'notranslate max-w-[90%] rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed',
                       m.role === 'user'
                         ? 'whitespace-pre-wrap bg-ink-black text-white'
                         : m.error
                           ? 'whitespace-pre-wrap border border-red-200 bg-red-50 text-red-700'
                           : 'bg-surface text-ink',
                     )}
+                    translate="no"
                   >
                     {m.role === 'assistant' && !m.error ? (
                       <FormattedAssistantMessage content={m.content} />
@@ -487,7 +490,7 @@ export function OpasAssistant() {
                     )}
                   </div>
                   {m.model && (
-                    <span className="mt-1 px-1 text-[10px] text-ink-soft">
+                    <span className="notranslate mt-1 px-1 text-[10px] text-ink-soft" translate="no">
                       {m.model.split('/').pop()?.replace(':free', '')}
                     </span>
                   )}
@@ -542,7 +545,8 @@ export function OpasAssistant() {
           type="button"
           onClick={() => setOpen(true)}
           aria-label="Open OPaS AI Assistant"
-          className="inline-flex items-center gap-2 rounded-full bg-brand-gradient px-4 py-3 text-xs font-semibold text-white shadow-[0_12px_30px_-8px_rgba(52,91,214,0.65)] transition hover:scale-[1.02] active:scale-[0.98]"
+          className="notranslate inline-flex items-center gap-2 rounded-full bg-brand-gradient px-4 py-3 text-xs font-semibold text-white shadow-[0_12px_30px_-8px_rgba(52,91,214,0.65)] transition hover:scale-[1.02] active:scale-[0.98]"
+          translate="no"
         >
           <Bot className="h-4 w-4" aria-hidden />
           <span>OPaS AI</span>
