@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Download, Printer } from 'lucide-react';
 import { Bar, BarChart, CartesianGrid, Legend, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { Button, Card, PageHeader } from '@/components/ui';
-import { fetchBackendEvaluationMetrics, getBackendEvalReportDownloadUrl } from '@/lib/api';
+import { fetchBackendEvaluationMetrics, getBackendEvalReportDownloadUrl, getBackendEvalReportUrl } from '@/lib/api';
 import { solveCoupledOrganOde } from '@/lib/odeEngine';
 import { CONSERVED_VULNERABILITIES, TEMPORAL_BENCHMARKS } from '@/lib/referenceData';
 import { useOpasStore } from '@/store/useOpasStore';
@@ -77,7 +77,7 @@ ${CONSERVED_VULNERABILITIES.map((v) => `- #${v.rank} ${v.siteLabel} (${v.residue
         actions={
           <div className="no-print flex gap-2">
             <Button size="sm" icon={<Download className="h-3.5 w-3.5" />} onClick={downloadEvalReport}>
-              Export EVAL_REPORT.md
+              {backendOnline ? 'Download report (PDF)' : 'Export EVAL_REPORT.md'}
             </Button>
             <Button size="sm" variant="outline" icon={<Printer className="h-3.5 w-3.5" />} onClick={() => window.print()}>
               Print / PDF
@@ -152,6 +152,33 @@ ${CONSERVED_VULNERABILITIES.map((v) => `- #${v.rank} ${v.siteLabel} (${v.residue
             </table>
           </div>
         </Card>
+
+        {backendOnline && (
+          <Card
+            title="Generated Evaluation Report"
+            className="no-print lg:col-span-12"
+            actions={
+              <a
+                href={getBackendEvalReportUrl()}
+                target="_blank"
+                rel="noreferrer"
+                className="text-xs font-semibold text-brand-600 hover:underline"
+              >
+                Open in new tab
+              </a>
+            }
+          >
+            <p className="mb-3 text-sm text-ink-soft">
+              Typeset from the backend's audit run, so the figures here are the same ones the
+              benchmarks above report.
+            </p>
+            <iframe
+              src={`${getBackendEvalReportUrl()}#view=FitH`}
+              title="PATHOSCOPE evaluation report"
+              className="h-[78vh] w-full rounded-xl border border-slate-200 bg-white"
+            />
+          </Card>
+        )}
       </div>
     </>
   );

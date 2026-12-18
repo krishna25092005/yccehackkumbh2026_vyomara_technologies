@@ -83,13 +83,23 @@ export interface BackendEvaluationMetrics {
 }
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL || '/api/v1';
+const TOKEN_KEY = 'pathoscope_jwt';
 
 async function requestJson<T>(path: string, init?: RequestInit, timeoutMs = 15000): Promise<T> {
   const controller = new AbortController();
   const timer = window.setTimeout(() => controller.abort(), timeoutMs);
   try {
+    // Attach the signed-in researcher's token to every call, so analyses and
+    // simulation runs are attributed to them in the audit trail.
+    const token = localStorage.getItem(TOKEN_KEY);
+    const headers = new Headers(init?.headers);
+    if (token) {
+      headers.set('Authorization', `Bearer ${token}`);
+    }
+
     const res = await fetch(`${API_BASE}${path}`, {
       ...init,
+      headers,
       signal: controller.signal,
     });
     if (!res.ok) {
@@ -195,5 +205,47 @@ export async function fetchBackendConservedTargets(topN = 8): Promise<Record<str
 }
 
 export function getBackendEvalReportDownloadUrl(): string {
-  return `${API_BASE}/evaluation/report?download=true`;
+  return `${API_BASE}/evaluation/report.pdf?download=true`;
+}
+
+/** Inline (viewable) URL for the typeset evaluation report. */
+export function getBackendEvalReportUrl(): string {
+  return `${API_BASE}/evaluation/report.pdf`;
+}
+
+// ---------------------------------------------------------------------------
+// Authentication
+// ---------------------------------------------------------------------------
+
+
+/**
+ * Hold the signed-in researcher's access token.
+ *
+ * Kept in localStorage so a refresh does not drop the session, and read back
+ * on every request below, which is why signing out must clear it.
+ */
+export function setStoredToken(token: string): void {
+  if (token) {
+    localStorage.setItem(TOKEN_KEY, token);
+  } else {
+    localStorage.removeItem(TOKEN_KEY);
+  }
+}
+
+export function getStoredToken(): string | null {
+  return localStorage.getItem(TOKEN_KEY);
+}
+
+export interface AuthMeResponse {
+  user_id: string;
+  email: string | null;
+  role: string;
+  full_name: string | null;
+  organization?: string | null;
+  profile?: Record<string, unknown> | null;
+}
+
+/** Ask the backend who it believes the bearer token belongs to. */
+export async function fetchAuthMe(): Promise<AuthMeResponse> {
+  return requestJson<AuthMeResponse>('/auth/me');
 }

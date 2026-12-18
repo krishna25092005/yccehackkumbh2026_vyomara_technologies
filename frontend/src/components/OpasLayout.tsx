@@ -6,9 +6,11 @@ import {
   Dna,
   FlaskConical,
   HeartPulse,
+  LogOut,
   ShieldCheck,
   Upload,
 } from 'lucide-react';
+import { useAuth } from '@/auth/AuthContext';
 import { cn } from '@/lib/cn';
 import { PageSkeleton } from '@/components/ui';
 import { useOpasStore } from '@/store/useOpasStore';
@@ -65,6 +67,41 @@ function ScopeCard() {
         Pre-cutoff split enforced at <strong className="text-white">2021-10-31</strong>. Research simulation only.
       </p>
     </div>
+  );
+}
+
+/** Who is signed in, and the way out. */
+function SignedInBadge() {
+  const { user, signOut } = useAuth();
+  if (!user) return null;
+
+  const name = user.full_name || user.email || 'Researcher';
+  const initials = name
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() ?? '')
+    .join('');
+
+  return (
+    <>
+      <span className="hidden items-center gap-2 rounded-full bg-white py-1 pl-1 pr-3 shadow-soft sm:inline-flex">
+        <span className="flex h-7 w-7 items-center justify-center rounded-full bg-brand-50 text-[11px] font-bold text-brand-700">
+          {initials}
+        </span>
+        <span className="text-left leading-tight">
+          <span className="block max-w-[140px] truncate text-[12.5px] font-semibold text-ink">{name}</span>
+          <span className="block text-[10.5px] text-ink-soft">{user.role}</span>
+        </span>
+      </span>
+      <button
+        onClick={() => void signOut()}
+        aria-label="Sign out"
+        title="Sign out"
+        className="flex h-9 w-9 items-center justify-center rounded-full bg-white text-ink-soft shadow-soft transition hover:bg-ink-black hover:text-white"
+      >
+        <LogOut className="h-4 w-4" />
+      </button>
+    </>
   );
 }
 
@@ -144,6 +181,7 @@ export function OpasLayout() {
                 <span className="hidden sm:inline">Upload Blind FASTA</span>
                 <span className="sm:hidden">FASTA</span>
               </Link>
+              <SignedInBadge />
             </div>
           </div>
 

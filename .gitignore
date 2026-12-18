@@ -43,3 +43,16 @@ models/checkpoints/
 Thumbs.db
 .vscode/
 .idea/
+
+# Throwaway demo credentials, never committed
+TEST_ACCOUNT.local.md
+
+# Generated on demand from EVAL_REPORT.md
+backend/artifacts/EVAL_REPORT.pdf
+
+# Local tooling index
+.codebase-memory/
+
+# Build metadata and runtime uploads
+backend/pathoscope_backend.egg-info/
+backend/storage/

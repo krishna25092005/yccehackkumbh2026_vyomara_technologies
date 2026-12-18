@@ -52,8 +52,10 @@ from app.core.auth import (
     require_authenticated_user,
 )
 from app.core.config import get_settings
+from app.core.logging import get_logger
 from app.core.provenance import DATA_SOURCES
 from app.db.repository import get_repository
+from app.reports import build_eval_report_pdf
 from app.ml.inference import SequenceAnalysisResult, analyze_fasta_sequences
 from app.schemas.api import (
     AblyTokenRequestBody,
@@ -76,6 +78,8 @@ from app.vulnerability.finder import (
     build_3dmol_heatmap,
     find_conserved_vulnerability_regions,
 )
+
+logger = get_logger(__name__)
 
 router = APIRouter()
 
@@ -508,6 +512,36 @@ def get_eval_report_markdown(download: bool = Query(default=False)) -> Any:
     if download:
         return FileResponse(path=report_path, media_type="text/markdown", filename="EVAL_REPORT.md")
     return PlainTextResponse(content=report_path.read_text(encoding="utf-8"), media_type="text/markdown")
+
+
+@router.get("/evaluation/report.pdf", tags=["Evaluation & Audit"])
+def get_eval_report_pdf(download: bool = Query(default=False)) -> Any:
+    """Return the evaluation report as a typeset PDF.
+
+    Built from the same markdown the report endpoint serves, and rebuilt only
+    when that markdown is newer than the last PDF, so repeated views during a
+    demo are a file read rather than a re-render.
+    """
+    settings = get_settings()
+    report_path = settings.EVAL_REPORT_PATH
+    if not report_path.exists():
+        raise HTTPException(status_code=404, detail="EVAL_REPORT.md has not been generated yet.")
+
+    pdf_path = settings.ARTIFACTS_DIR / "EVAL_REPORT.pdf"
+    stale = not pdf_path.exists() or pdf_path.stat().st_mtime < report_path.stat().st_mtime
+    if stale:
+        try:
+            build_eval_report_pdf(report_path, pdf_path)
+        except Exception as exc:  # noqa: BLE001 - surfaced to the caller below
+            logger.exception("Failed to render EVAL_REPORT.pdf")
+            raise HTTPException(status_code=500, detail=f"Could not render PDF: {exc}") from exc
+
+    return FileResponse(
+        path=pdf_path,
+        media_type="application/pdf",
+        filename="PATHOSCOPE_EVAL_REPORT.pdf" if download else None,
+        content_disposition_type="attachment" if download else "inline",
+    )
 
 
 @router.get("/audit/logs", tags=["Evaluation & Audit"])
