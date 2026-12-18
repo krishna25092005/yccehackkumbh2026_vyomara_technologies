@@ -5,11 +5,14 @@ import { AccessibleChart } from '@/components/AccessibleChart';
 import { describeBarChart } from '@/lib/chartSummary';
 import { Button, Card, PageHeader } from '@/components/ui';
 import { AuditTrailCard, DatasetProvenanceCard } from '@/components/BackendPanels';
+import { TimeMachine } from '@/components/TimeMachine';
 import {
   fetchBackendEvaluationMetrics,
+  fetchTimeMachineReplay,
   getBackendEvalReportDownloadUrl,
   getBackendEvalReportUrl,
   type BackendEvaluationMetrics,
+  type TimeMachineReplay,
 } from '@/lib/api';
 import { solveCoupledOrganOde } from '@/lib/odeEngine';
 import { useOpasStore } from '@/store/useOpasStore';
@@ -17,13 +20,31 @@ import { useOpasStore } from '@/store/useOpasStore';
 export default function Evaluation() {
   const { cutoffDate, mutations, backendOnline, backendTargets } = useOpasStore();
   const [metrics, setMetrics] = useState<BackendEvaluationMetrics | null>(null);
+  const [replay, setReplay] = useState<TimeMachineReplay | null>(null);
 
   useEffect(() => {
     if (!backendOnline) return;
     fetchBackendEvaluationMetrics()
       .then(setMetrics)
       .catch(() => undefined);
+    fetchTimeMachineReplay()
+      .then(setReplay)
+      .catch(() => undefined);
   }, [backendOnline]);
+
+  // Read from the audit itself. These rows used to be fixed strings, which is
+  // exactly what an audit must not be.
+  const auditRows: Array<[string, string]> | null = replay
+    ? [
+        ['Temporal Cutoff Enforced', replay.cutoff_date],
+        ['Training Boundary (declared)', replay.frozen.declared_boundary_month],
+        ['Holdout Boundary (declared)', replay.unseen.declared_boundary_month],
+        ['Training / Unseen Mutations', `${replay.frozen.train_count.toLocaleString()} / ${replay.unseen.holdout_count.toLocaleString()}`],
+        ['Post-Cutoff Feature Columns', replay.leakage.checks.find((c) => c.check === 'no_post_cutoff_features_in_X')?.passed ? 'None (PASS)' : 'FOUND (FAIL)'],
+        ['Mutations Shared Across Splits', `${replay.leakage.overlap_count} (verified)`],
+        ['Training Manifest SHA-256', replay.frozen.train_keys_sha256 ? `${replay.frozen.train_keys_sha256.slice(0, 12)}…` : 'n/a'],
+      ]
+    : null;
 
   // Chart the scores the trained model actually earned. The bundled table is
   // illustrative and only stands in when the backend has not answered, so the
@@ -146,21 +167,29 @@ ${
       />
 
       <div className="grid gap-4 lg:grid-cols-12">
+        {replay && <TimeMachine replay={replay} />}
+
         <Card title="Zero-Leakage Audit Checklist" className="lg:col-span-5">
-          <dl className="space-y-2.5 text-sm">
-            {[
-              ['Temporal Cutoff Enforced', cutoffDate],
-              ['Max Training Collection Date', '2021-10-30 (PASS)'],
-              ['Min Holdout Test Date', '2021-11-24 (Omicron BA.1+)'],
-              ['Scaler / Calibrator Scope', 'Pre-cutoff split only'],
-              ['Shared Accessions Across Splits', '0 overlaps verified'],
-            ].map(([k, v]) => (
-              <div key={k} className="flex justify-between rounded-xl bg-surface px-3.5 py-2.5 text-xs">
-                <dt className="text-ink-soft">{k}</dt>
-                <dd className="font-semibold text-ink">{v}</dd>
-              </div>
-            ))}
-          </dl>
+          {auditRows ? (
+            <>
+              <dl className="space-y-2.5 text-sm">
+                {auditRows.map(([k, v]) => (
+                  <div key={k} className="flex justify-between gap-3 rounded-xl bg-surface px-3.5 py-2.5 text-xs">
+                    <dt className="text-ink-soft">{k}</dt>
+                    <dd className="text-right font-semibold text-ink">{v}</dd>
+                  </div>
+                ))}
+              </dl>
+              <p className="mt-3 px-1 text-[11px] leading-snug text-ink-soft">
+                The two boundary rows are the months the training run declared; the audit checks they fall on the right side of the cutoff.
+                Shared mutations, feature columns and manifest hashes are measured from the data itself.
+              </p>
+            </>
+          ) : (
+            <p className="py-16 text-center text-sm text-ink-soft">
+              The audit is read from the training run's own record. Start the backend to see it.
+            </p>
+          )}
         </Card>
 
         <Card title="Holdout AUROC, PR-AUC & Recall @ Top 10% vs Random Baseline" className="lg:col-span-7">

@@ -68,3 +68,28 @@ def test_blind_fasta_run_reports_stage_timing() -> None:
     assert summary["stage_gate_seconds"] == 10.0
     assert summary["processing_ms"] > 0
     assert summary["within_stage_gate"] is (summary["processing_ms"] <= 10_000.0)
+
+
+def test_time_machine_replay_is_internally_consistent() -> None:
+    with TestClient(app) as client:
+        res = client.get("/api/v1/evaluation/time-machine")
+    assert res.status_code == 200
+    d = res.json()
+
+    # The frozen model saw nothing from the unseen set.
+    assert d["leakage"]["passed"] is True
+    assert d["leakage"]["overlap_count"] == 0
+    assert d["frozen"]["declared_boundary_month"] < d["unseen"]["declared_boundary_month"]
+    assert d["unseen"]["positives"] + d["unseen"]["negatives"] == d["unseen"]["holdout_count"]
+
+    muts = d["omicron_mutations"]
+    n = d["unseen"]["holdout_count"]
+    assert len(muts) == d["summary"]["omicron_count"] > 0
+    assert d["summary"]["seen_before_cutoff"] == sum(1 for m in muts if m["pre_cutoff_count"] > 0)
+    assert [m["rank"] for m in muts] == sorted(m["rank"] for m in muts)
+    assert all(1 <= m["rank"] <= n for m in muts)
+
+    # The headline counts must be recomputable from the listed mutations.
+    for pct in (10, 15, 20):
+        counted = sum(1 for m in muts if m["top_fraction"] <= pct / 100)
+        assert counted == d["summary"][f"within_top_{pct}pct"]

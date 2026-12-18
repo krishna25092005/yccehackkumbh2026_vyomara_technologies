@@ -521,6 +521,19 @@ def get_evaluation_metrics() -> dict[str, Any]:
     return metrics
 
 
+@router.get("/evaluation/time-machine", tags=["Evaluation & Audit"])
+def get_time_machine_replay() -> dict[str, Any]:
+    """Replay the retrospective holdout: where the frozen model ranked Omicron's mutations.
+
+    Written by the training run from the same split the AUROC is computed on, so
+    the replay and the headline metric can never describe different experiments.
+    """
+    path = get_settings().ARTIFACTS_DIR / "time_machine_replay.json"
+    if not path.exists():
+        raise HTTPException(status_code=404, detail="Run training/evaluation first.")
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
 @router.get("/evaluation/leakage-audit", tags=["Evaluation & Audit"])
 def get_leakage_audit() -> dict[str, Any]:
     """Return cryptographic Zero Data Leakage audit proof and dataset manifest checksums."""

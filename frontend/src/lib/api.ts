@@ -245,6 +245,47 @@ export async function postRunBackendSimulation(params: {
   });
 }
 
+/** One Omicron mutation, ranked among mutations the frozen model never saw. */
+export interface TimeMachineMutation {
+  mutation: string;
+  site: number;
+  score: number;
+  rank: number;
+  percentile: number;
+  /** Rank divided by the unseen-set size: 0.001 means the top 0.1%. */
+  top_fraction: number;
+  /** Times this mutation was already recorded before the cutoff. */
+  pre_cutoff_count: number;
+}
+
+export interface TimeMachineReplay {
+  cutoff_date: string;
+  model: string;
+  timeline: { variant: string; first_reported_to_who: string; designated_voc: string; source: string };
+  frozen: { train_count: number; declared_boundary_month: string; train_keys_sha256?: string };
+  unseen: { holdout_count: number; positives: number; negatives: number; declared_boundary_month: string; holdout_keys_sha256?: string };
+  leakage: {
+    passed: boolean;
+    overlap_count: number;
+    checks: Array<{ check: string; passed: boolean; detail?: string }>;
+  };
+  omicron_mutations: TimeMachineMutation[];
+  summary: {
+    omicron_count: number;
+    within_top_10pct: number;
+    within_top_15pct: number;
+    within_top_20pct: number;
+    expected_by_chance_top_10pct: number;
+    expected_by_chance_top_20pct: number;
+    median_percentile: number;
+    seen_before_cutoff: number;
+  };
+}
+
+export async function fetchTimeMachineReplay(): Promise<TimeMachineReplay> {
+  return requestJson<TimeMachineReplay>('/evaluation/time-machine');
+}
+
 export async function fetchBackendEvaluationMetrics(): Promise<BackendEvaluationMetrics> {
   return requestJson<BackendEvaluationMetrics>('/evaluation/metrics');
 }

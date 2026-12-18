@@ -30,7 +30,7 @@ from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
 from xgboost import XGBClassifier, XGBRegressor
 
-from app.bio.leakage_guard import verify_temporal_split
+from app.bio.leakage_guard import LeakageAuditReport, verify_temporal_split
 from app.core.config import get_settings
 from app.core.logging import get_logger
 from app.ml.features import (
@@ -290,6 +290,104 @@ def train_bacterial_amr_model(artifacts_dir: Path) -> dict[str, Any]:
     }
 
 
+#: Public record of when Omicron surfaced, so the replay is dated by the WHO, not by us.
+OMICRON_TIMELINE: dict[str, str] = {
+    "variant": "Omicron (B.1.1.529)",
+    "first_reported_to_who": "2021-11-24",
+    "designated_voc": "2021-11-26",
+    "source": "WHO statement, 26 November 2021",
+}
+
+
+def _build_time_machine_replay(
+    *,
+    mut_df: pd.DataFrame,
+    holdout_idx: np.ndarray,
+    probs: np.ndarray,
+    y_holdout: np.ndarray,
+    leakage_audit: LeakageAuditReport,
+    train_count: int,
+    cutoff_date: str,
+    esm2_model: str,
+) -> dict[str, Any]:
+    """Where did the model rank each Omicron mutation among mutations it never saw?
+
+    Ranks are taken inside the held-out set only, the same population the AUROC is
+    computed on, so a mutation is never ranked against rows the model was fit to.
+    """
+    scores = np.asarray(probs, dtype=float)
+    n = len(scores)
+    rows = mut_df.iloc[holdout_idx]
+    is_omicron = rows["is_omicron_voc_mutation"].to_numpy().astype(bool)
+
+    def placement(score: float) -> tuple[int, float, float]:
+        rank = int((scores > score).sum()) + 1
+        percentile = float((scores < score).sum()) / n * 100.0
+        return rank, percentile, rank / n
+
+    omicron: list[dict[str, Any]] = []
+    for pos in np.where(is_omicron)[0]:
+        rank, percentile, top_fraction = placement(float(scores[pos]))
+        omicron.append(
+            {
+                "mutation": str(rows.iloc[pos]["mutation"]),
+                "site": int(rows.iloc[pos]["i"]),
+                "score": round(float(scores[pos]), 4),
+                "rank": rank,
+                "percentile": round(percentile, 1),
+                "top_fraction": round(top_fraction, 4),
+                # Omicron's novelty was the combination, not each change: most of its
+                # mutations had already been recorded before the cutoff.
+                "pre_cutoff_count": int(np.nan_to_num(rows.iloc[pos]["pre_cutoff_gisaid_count"])),
+            }
+        )
+    omicron.sort(key=lambda m: m["rank"])
+
+    total = len(omicron)
+    within = {f"top_{pct}pct": sum(1 for m in omicron if m["top_fraction"] <= pct / 100) for pct in (10, 15, 20)}
+    percentiles = sorted(m["percentile"] for m in omicron)
+    median_percentile = percentiles[len(percentiles) // 2] if percentiles else 0.0
+
+    return {
+        "cutoff_date": cutoff_date,
+        "model": esm2_model,
+        "timeline": OMICRON_TIMELINE,
+        "frozen": {
+            "train_count": int(train_count),
+            # Declared by the training run and compared to the cutoff by the audit; the
+            # audit does not read a date off each mutation.
+            "declared_boundary_month": "2021-10",
+            "train_keys_sha256": leakage_audit.train_keys_sha256,
+        },
+        "unseen": {
+            "holdout_count": int(n),
+            "positives": int(y_holdout.sum()),
+            "negatives": int(n - int(y_holdout.sum())),
+            "declared_boundary_month": "2021-11",
+            "holdout_keys_sha256": leakage_audit.holdout_keys_sha256,
+        },
+        "leakage": {
+            "passed": bool(leakage_audit.passed),
+            "overlap_count": int(leakage_audit.overlap_mutations_count),
+            "checks": [
+                {"check": c.get("check"), "passed": bool(c.get("passed")), "detail": c.get("detail")}
+                for c in leakage_audit.checks
+            ],
+        },
+        "omicron_mutations": omicron,
+        "summary": {
+            "omicron_count": total,
+            "within_top_10pct": within["top_10pct"],
+            "within_top_15pct": within["top_15pct"],
+            "within_top_20pct": within["top_20pct"],
+            "expected_by_chance_top_10pct": round(total * 0.10, 1),
+            "expected_by_chance_top_20pct": round(total * 0.20, 1),
+            "median_percentile": median_percentile,
+            "seen_before_cutoff": sum(1 for m in omicron if m["pre_cutoff_count"] > 0),
+        },
+    }
+
+
 def train_and_evaluate_all() -> dict[str, Any]:
     """Train all MED-02 models under strict pre-cutoff temporal holdout and save artifacts."""
     settings = get_settings()
@@ -366,6 +464,18 @@ def train_and_evaluate_all() -> dict[str, Any]:
     probs_1 = escape_clf.predict_proba(X_test_1)[:, 1]
     metrics_1 = _evaluate_binary(y_holdout_1, probs_1, top_k_frac=0.15)
     joblib.dump(escape_clf, artifacts_dir / "escape_classifier.joblib")
+
+    replay = _build_time_machine_replay(
+        mut_df=mut_df,
+        holdout_idx=holdout_idx,
+        probs=probs_1,
+        y_holdout=y_holdout_1,
+        leakage_audit=leakage_audit_1,
+        train_count=len(train_idx),
+        cutoff_date=settings.TEMPORAL_CUTOFF_DATE,
+        esm2_model=settings.ESM2_MODEL_NAME,
+    )
+    (artifacts_dir / "time_machine_replay.json").write_text(json.dumps(replay, indent=2), encoding="utf-8")
 
     # -------------------------------------------------------------------------
     # BENCHMARK 2: Post-Cutoff Bloom Lab DMS Escape Holdout (Unseen RBD Sites)
