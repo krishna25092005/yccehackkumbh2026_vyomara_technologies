@@ -67,10 +67,10 @@ function makeYellowOutlineMaterial(): THREE.ShaderMaterial {
       varying vec3 vViewPos;
       void main() {
         float fresnel = 1.0 - abs(dot(normalize(vViewNorm), normalize(vViewPos)));
-        float border = smoothstep(0.46, 0.76, fresnel);
-        float alpha = border * clamp(0.55 + uStrength * 0.45, 0.0, 1.0);
+        float border = smoothstep(0.32, 0.68, fresnel);
+        float alpha = border * clamp(0.65 + uStrength * 0.35, 0.0, 1.0);
         if (alpha < 0.04) discard;
-        gl_FragColor = vec4(1.0, 0.88, 0.12, alpha);
+        gl_FragColor = vec4(1.0, 0.82, 0.05, alpha);
       }
     `,
   });
@@ -104,19 +104,21 @@ export function AnatomicalLayer({
       mesh.renderOrder = DRAW_ORDER[level.id] ?? 0;
       mesh.userData.organ = organ;
       if (!organ) mesh.raycast = () => {}; // skin, bones, muscles and vessels never block picking
-
-      let outlineMesh: THREE.Mesh | null = null;
-      let outlineMat: THREE.ShaderMaterial | null = null;
-      if (organ) {
-        outlineMat = makeYellowOutlineMaterial();
-        outlineMesh = new THREE.Mesh(mesh.geometry, outlineMat);
-        outlineMesh.renderOrder = 999; // draw yellow border above every anatomical layer
-        outlineMesh.visible = false;
-        outlineMesh.raycast = () => {};
-        mesh.add(outlineMesh);
-      }
-      parts.push({ mesh, material, outlineMesh, outlineMat, organ });
+      parts.push({ mesh, material, outlineMesh: null, outlineMat: null, organ });
     });
+
+    // Attach yellow outline meshes AFTER traverse completes so traverse never visits them
+    for (const part of parts) {
+      if (!part.organ) continue;
+      const outlineMat = makeYellowOutlineMaterial();
+      const outlineMesh = new THREE.Mesh(part.mesh.geometry, outlineMat);
+      outlineMesh.renderOrder = 999; // draw yellow border above every anatomical layer
+      outlineMesh.visible = false;
+      outlineMesh.raycast = () => {};
+      part.mesh.add(outlineMesh);
+      part.outlineMesh = outlineMesh;
+      part.outlineMat = outlineMat;
+    }
     return { root, parts };
   }, [scene, level, skinMaps]);
 
