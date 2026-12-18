@@ -114,103 +114,110 @@ export default function HumanTwinCanvas({ mode = "full", organ: fixedOrgan, bust
   }
 
   return (
-    <div ref={box} className="relative h-full w-full">
-      <Canvas
-        frameloop="demand"
-        dpr={[1, 2]}
-        camera={{ fov: FOV, near: 0.01, far: 30, position: [0, 0.86, 4] }}
-        gl={{ antialias: true, alpha: true, powerPreference: "high-performance" }}
-        fallback={<p className="p-6 text-sm text-ink-soft">This browser cannot show 3D (WebGL is off).</p>}
-      >
-        <StudioLight />
-        <CameraRig
-          sideInset={0}
-          organ={organ}
-          inBody={inBody}
-          bust={bust}
-          scrollRotate={scrollRotate}
-          spin={turning && !scrollRotate}
-          wheelZoom={full}
-          api={rig}
-          onUserMove={() => setSpin(false)}
-        />
-        {full && !organ && <Pedestal />}
-        {LEVELS.map((level) => {
-          const opacity = strength(level.id);
-          if (opacity <= 0) return null;
-          const Layer = level.id === "level1" ? SkinLayer : AnatomicalLayer;
-          return (
-            <LayerBoundary
-              key={`${level.id}-${quality}`}
-              label={level.label}
-              onError={(label) => setFailed((f) => [...new Set([...f, label])])}
-            >
-              <Suspense fallback={null}>
-                <Layer
-                  level={level}
-                  url={level.urls[quality]}
-                  opacity={opacity}
-                  onlyOrgan={organ && level.id !== "level1" ? organ : null}
-                  impact={mode === "preview" ? undefined : impact}
-                  onPick={full && !organ ? isolateOrgan : undefined}
-                />
-              </Suspense>
-            </LayerBoundary>
-          );
-        })}
-      </Canvas>
-
-      {/* The small fixed-organ preview carries no controls, so it says in words what the red means. */}
-      {mode === "organ" && organ && impact[organ].level !== "none" && (
-        <span
-          className="pointer-events-none absolute left-2 top-2 rounded-full px-2 py-0.5 text-[11px] font-semibold text-white shadow-sm"
-          style={{ backgroundColor: impact[organ].color }}
-        >
-          {impactLabel(impact[organ].level)}
-        </span>
+    <div ref={box} className="relative flex h-full w-full flex-col">
+      {full && (
+        <div className="no-scrollbar z-10 flex shrink-0 flex-nowrap items-center gap-1.5 overflow-x-auto px-3 pb-1 pt-3 sm:pointer-events-none sm:absolute sm:inset-y-3 sm:left-auto sm:right-3 sm:flex-col sm:items-end sm:justify-center sm:overflow-visible sm:px-0 sm:pb-10 sm:pt-0">
+          <button
+            type="button"
+            aria-pressed={!organ}
+            className={`${organ ? off : on} shadow-soft sm:pointer-events-auto`}
+            onClick={showWholeBody}
+          >
+            Whole body
+          </button>
+          {ORGAN_PROFILES.map((o) => {
+            const hit = impact[o.id].level !== "none";
+            return (
+              <button
+                key={o.id}
+                type="button"
+                aria-pressed={organ === o.id}
+                aria-label={hit ? `${o.name}, ${impactLabel(impact[o.id].level).toLowerCase()}` : o.name}
+                className={`${organ === o.id ? on : off} inline-flex items-center gap-1.5 shadow-soft sm:pointer-events-auto`}
+                onClick={() => isolateOrgan(o.id)}
+              >
+                {hit && (
+                  <span
+                    aria-hidden
+                    className="h-1.5 w-1.5 shrink-0 rounded-full"
+                    style={{ backgroundColor: impact[o.id].color }}
+                  />
+                )}
+                {o.name}
+              </button>
+            );
+          })}
+          {organ && (
+            <label className="ml-auto flex shrink-0 cursor-pointer items-center gap-2 whitespace-nowrap rounded-full bg-white px-3 py-1.5 text-xs font-medium text-ink shadow-soft sm:pointer-events-auto sm:ml-0 sm:mt-1">
+              <input
+                type="checkbox"
+                checked={inBody}
+                onChange={(e) => setOrganInBody(e.target.checked)}
+                className="accent-brand-600"
+              />
+              Show body outline
+            </label>
+          )}
+        </div>
       )}
 
-      {full && (
-        <>
-          <div className="no-scrollbar absolute inset-x-3 top-3 flex flex-nowrap items-center gap-1.5 overflow-x-auto sm:flex-wrap sm:overflow-visible">
-            <button type="button" aria-pressed={!organ} className={organ ? off : on} onClick={showWholeBody}>
-              Whole body
-            </button>
-            {ORGAN_PROFILES.map((o) => {
-              const hit = impact[o.id].level !== "none";
-              return (
-                <button
-                  key={o.id}
-                  type="button"
-                  aria-pressed={organ === o.id}
-                  aria-label={hit ? `${o.name}, ${impactLabel(impact[o.id].level).toLowerCase()}` : o.name}
-                  className={`${organ === o.id ? on : off} inline-flex items-center gap-1.5`}
-                  onClick={() => isolateOrgan(o.id)}
-                >
-                  {hit && (
-                    <span
-                      aria-hidden
-                      className="h-1.5 w-1.5 shrink-0 rounded-full"
-                      style={{ backgroundColor: impact[o.id].color }}
-                    />
-                  )}
-                  {o.name}
-                </button>
-              );
-            })}
-            {organ && (
-              <label className="ml-auto flex cursor-pointer items-center gap-2 rounded-full bg-white px-3 py-1.5 text-xs font-medium text-ink">
-                <input
-                  type="checkbox"
-                  checked={inBody}
-                  onChange={(e) => setOrganInBody(e.target.checked)}
-                  className="accent-brand-600"
-                />
-                Show body outline
-              </label>
-            )}
-          </div>
+      <div className="relative min-h-0 flex-1">
+        <Canvas
+          frameloop="demand"
+          dpr={[1, 2]}
+          camera={{ fov: FOV, near: 0.01, far: 30, position: [0, 0.86, 4] }}
+          gl={{ antialias: true, alpha: true, powerPreference: "high-performance" }}
+          fallback={<p className="p-6 text-sm text-ink-soft">This browser cannot show 3D (WebGL is off).</p>}
+        >
+          <StudioLight />
+          <CameraRig
+            sideInset={full ? 110 : 0}
+            organ={organ}
+            inBody={inBody}
+            bust={bust}
+            scrollRotate={scrollRotate}
+            spin={turning && !scrollRotate}
+            wheelZoom={full}
+            api={rig}
+            onUserMove={() => setSpin(false)}
+          />
+          {full && !organ && <Pedestal />}
+          {LEVELS.map((level) => {
+            const opacity = strength(level.id);
+            if (opacity <= 0) return null;
+            const Layer = level.id === "level1" ? SkinLayer : AnatomicalLayer;
+            return (
+              <LayerBoundary
+                key={`${level.id}-${quality}`}
+                label={level.label}
+                onError={(label) => setFailed((f) => [...new Set([...f, label])])}
+              >
+                <Suspense fallback={null}>
+                  <Layer
+                    level={level}
+                    url={level.urls[quality]}
+                    opacity={opacity}
+                    onlyOrgan={organ && level.id !== "level1" ? organ : null}
+                    impact={mode === "preview" ? undefined : impact}
+                    onPick={full && !organ ? isolateOrgan : undefined}
+                  />
+                </Suspense>
+              </LayerBoundary>
+            );
+          })}
+        </Canvas>
 
+        {/* The small fixed-organ preview carries no controls, so it says in words what the red means. */}
+        {mode === "organ" && organ && impact[organ].level !== "none" && (
+          <span
+            className="pointer-events-none absolute left-2 top-2 rounded-full px-2 py-0.5 text-[11px] font-semibold text-white shadow-sm"
+            style={{ backgroundColor: impact[organ].color }}
+          >
+            {impactLabel(impact[organ].level)}
+          </span>
+        )}
+
+        {full && (
           <div className="pointer-events-none absolute inset-x-3 bottom-3 flex flex-col items-center gap-2">
             {(failed.length > 0 || organ || affectedNames.length > 0) && (
               <p aria-live="polite" className="text-center text-xs text-ink-soft">
@@ -266,9 +273,9 @@ export default function HumanTwinCanvas({ mode = "full", organ: fixedOrgan, bust
               </button>
             </div>
           </div>
-        </>
-      )}
-      {full && <LoadingBadge />}
+        )}
+        {full && <LoadingBadge />}
+      </div>
     </div>
   );
 }

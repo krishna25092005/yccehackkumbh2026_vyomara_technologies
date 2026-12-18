@@ -82,10 +82,11 @@ export function CameraRig({ organ, inBody, bust = false, scrollRotate = false, s
   const { camera, size, invalidate } = useThree();
   const goal = useRef<{ target: THREE.Vector3; position: THREE.Vector3 } | null>(null);
   const started = useRef(false);
-  // Labels at the sides leave a narrower clear area for the model.
-  const aspect = Math.max(size.width - 2 * sideInset, size.width * 0.4) / size.height;
-  // On a phone the buttons above and below cover a larger share of the picture, so frame a bit wider.
+  // On phones (<640px viewport) the organ strip sits above the canvas; at >=640px it moves to the right rail.
   const narrow = size.width < 480;
+  const rightRail = typeof window !== "undefined" ? window.matchMedia("(min-width: 640px)").matches : size.width >= 640;
+  const effectiveSideInset = rightRail ? sideInset : 0;
+  const aspect = Math.max(size.width - 2 * effectiveSideInset, size.width * 0.4) / size.height;
 
   useEffect(() => {
     const go = (target: THREE.Vector3, position: THREE.Vector3, jump = false) => {
@@ -107,7 +108,7 @@ export function CameraRig({ organ, inBody, bust = false, scrollRotate = false, s
       if (b) {
         extent.set(...b.max).sub(new THREE.Vector3(...b.min));
         center.set(...b.min).addScaledVector(extent, 0.5);
-        extent.multiplyScalar(inBody ? 2.6 : sideInset ? 1.2 : 1.45); // room for the controls around it
+        extent.multiplyScalar(inBody ? 2.6 : 1.45); // room for the controls around it
         center.y -= extent.y * 0.04;
       }
       if (narrow && !bust) extent.y *= 1.18;
