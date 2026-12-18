@@ -30,14 +30,12 @@ export const OPAS_NAV: NavItem[] = [
 
 export function Logo({ className, light }: { className?: string; light?: boolean }) {
   return (
-    <span className={cn('notranslate inline-flex items-center gap-2', className)} translate="no">
-      {light ? (
-        <span className="inline-flex items-center gap-2 rounded-full bg-white px-3 py-1 shadow-soft">
-          <img src="/opas-logo.jpg" alt="OPaS" className="h-6 w-auto object-contain" />
-        </span>
-      ) : (
-        <img src="/opas-logo.jpg" alt="OPaS" className="h-8 w-auto object-contain mix-blend-multiply" />
-      )}
+    <span className={cn('notranslate inline-flex items-center', className)} translate="no">
+      <img
+        src="/opas-logo.png"
+        alt="OPaS"
+        className={cn('h-8 w-auto object-contain transition', light && 'brightness-0 invert')}
+      />
     </span>
   );
 }
