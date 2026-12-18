@@ -1,0 +1,121 @@
+-- =============================================================================
+-- PATHOSCOPE (MED-02) Supabase PostgreSQL & Storage Schema
+-- Run this in Supabase SQL Editor when connecting your Supabase project.
+-- =============================================================================
+
+create extension if not exists "pgcrypto";
+
+create table if not exists public.profiles (
+    id uuid primary key default gen_random_uuid(),
+    email text unique,
+    full_name text,
+    organization text,
+    role text default 'researcher',
+    created_at timestamptz not null default now()
+);
+
+create table if not exists public.datasets (
+    id uuid primary key default gen_random_uuid(),
+    name text not null,
+    source_url text,
+    version text,
+    temporal_cutoff_date date,
+    sha256 text,
+    row_count integer,
+    metadata jsonb not null default '{}'::jsonb,
+    created_at timestamptz not null default now()
+);
+
+create table if not exists public.analysis_jobs (
+    id text primary key,
+    user_id uuid references public.profiles(id) on delete set null,
+    filename text not null,
+    storage_path text,
+    fasta_sha256 text not null,
+    record_count integer not null,
+    threat_count integer not null,
+    decoy_count integer not null,
+    non_viable_count integer not null,
+    status text not null default 'completed',
+    results jsonb not null,
+    created_at timestamptz not null default now()
+);
+
+create table if not exists public.sequence_metadata (
+    id uuid primary key default gen_random_uuid(),
+    job_id text not null references public.analysis_jobs(id) on delete cascade,
+    record_id text not null,
+    pathogen_match text not null,
+    classification text not null,
+    escape_risk double precision not null,
+    viability_score double precision not null,
+    receptor_affinity_multiplier double precision not null default 1.0,
+    mutation_count integer not null default 0,
+    seq_sha256 text not null,
+    mutations jsonb not null default '[]'::jsonb,
+    created_at timestamptz not null default now()
+);
+
+create table if not exists public.evidence_records (
+    id uuid primary key default gen_random_uuid(),
+    mutation text not null,
+    site integer,
+    domain text,
+    evidence_source text not null,
+    escape_score double precision,
+    viability_score double precision,
+    confidence text,
+    publication_cutoff date,
+    metadata jsonb not null default '{}'::jsonb,
+    created_at timestamptz not null default now()
+);
+
+create table if not exists public.tissue_expression (
+    id uuid primary key default gen_random_uuid(),
+    organ text not null,
+    gene_symbol text not null,
+    ensembl_id text,
+    hpa_consensus_mean_ntpm double precision,
+    gtex_mean_ntpm double precision,
+    hpa_ihc_max_score double precision,
+    normalized_expression_index double precision not null,
+    data_quality text,
+    provenance text,
+    unique (organ, gene_symbol)
+);
+
+create table if not exists public.simulation_runs (
+    id text primary key,
+    job_id text references public.analysis_jobs(id) on delete set null,
+    pathogen_profile text not null,
+    parameters jsonb not null,
+    dominant_organ text not null,
+    total_systemic_auc double precision not null,
+    organ_metrics jsonb not null,
+    created_at timestamptz not null default now()
+);
+
+create table if not exists public.evaluation_reports (
+    id uuid primary key default gen_random_uuid(),
+    temporal_cutoff_date date not null,
+    esm2_model text not null,
+    voc_holdout_auroc double precision not null,
+    dms_holdout_auroc double precision not null,
+    leakage_audit_passed boolean not null,
+    metrics jsonb not null,
+    report_markdown text not null,
+    created_at timestamptz not null default now()
+);
+
+create table if not exists public.audit_logs (
+    id uuid primary key default gen_random_uuid(),
+    event_type text not null,
+    actor text not null default 'system',
+    detail jsonb not null default '{}'::jsonb,
+    created_at timestamptz not null default now()
+);
+
+-- Storage bucket for uploaded FASTA files (run once in SQL Editor if not created via Dashboard)
+insert into storage.buckets (id, name, public)
+values ('pathoscope-fasta', 'pathoscope-fasta', false)
+on conflict (id) do nothing;

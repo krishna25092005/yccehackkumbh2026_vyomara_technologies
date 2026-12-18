@@ -1,0 +1,418 @@
+"""PATHOSCOPE MED-02 FastAPI v1 REST API endpoints."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import uuid
+from dataclasses import asdict
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+import pandas as pd
+import torch
+from fastapi import APIRouter, File, Form, HTTPException, Query, UploadFile
+from fastapi.responses import FileResponse, PlainTextResponse
+
+from app.core.config import get_settings
+from app.db.repository import get_repository
+from app.ml.inference import SequenceAnalysisResult, analyze_fasta_sequences
+from app.schemas.api import (
+    AnalyzeFastaTextRequest,
+    HealthResponse,
+    SimulationRequest,
+    WhatIfSimulationRequest,
+)
+from app.simulation.ode_simulator import SimulationParams, run_coupled_ode_simulation
+from app.tropism.receptor_mapper import compute_organ_tropism_map, load_organ_receptor_table
+from app.vulnerability.finder import build_3dmol_heatmap, find_conserved_vulnerability_regions
+
+router = APIRouter()
+
+
+def _to_native(obj: Any) -> Any:
+    """Recursively convert NumPy/pandas scalars into JSON-native Python primitives."""
+    if isinstance(obj, dict):
+        return {str(k): _to_native(v) for k, v in obj.items()}
+    if isinstance(obj, (list, tuple)):
+        return [_to_native(v) for v in obj]
+    if isinstance(obj, np.generic):
+        return obj.item()
+    return obj
+
+
+def _build_fasta_job_response(
+    *,
+    filename: str,
+    raw_bytes: bytes,
+    results: list[SequenceAnalysisResult],
+    neutralization_rate: float = 0.35,
+    horizon_hours: float = 168.0,
+) -> dict[str, Any]:
+    job_id = str(uuid.uuid4())
+    fasta_sha256 = hashlib.sha256(raw_bytes).hexdigest()
+    repo = get_repository()
+    storage_path = repo.store_fasta_blob(job_id, filename, raw_bytes)
+
+    threats = [r for r in results if r.classification == "threat"]
+    decoys = [r for r in results if r.classification == "neutral_decoy"]
+    non_viable = [r for r in results if r.classification == "non_viable"]
+
+    # Pick highest-priority viable viral/pathogen threat to drive live organ ODE curves
+    viral_threats = [r for r in threats if r.pathogen_match == "sars_cov_2_spike"]
+    lead = max(
+        viral_threats or threats or results,
+        key=lambda r: (r.classification == "threat", r.aggregate_escape_risk * r.viability_score),
+    )
+
+    sim_params = SimulationParams(
+        pathogen_profile="sars_cov_2_spike" if lead.pathogen_match != "bacterial_amr" else "bacterial_amr",
+        receptor_affinity=lead.receptor_affinity_multiplier,
+        furin_cleavage_factor=lead.furin_cleavage_multiplier,
+        neutralization_rate=neutralization_rate,
+        antibody_escape=lead.neutralization_escape_factor,
+        viability_factor=lead.viability_score,
+        horizon_hours=horizon_hours,
+    )
+    ode_result = run_coupled_ode_simulation(sim_params, include_wildtype_comparison=True)
+
+    # Identify conserved target regions intact in the lead isolate
+    lead_mut_sites = [m.site for m in lead.mutations] if lead.pathogen_match == "sars_cov_2_spike" else []
+    conserved = find_conserved_vulnerability_regions(
+        top_n=8,
+        user_mutated_sites=lead_mut_sites,
+    )
+    heatmap_3d = build_3dmol_heatmap(
+        pdb_id="6M0J",
+        user_mutations=[asdict(m) for m in lead.mutations] if lead.pathogen_match == "sars_cov_2_spike" else None,
+    )
+
+    payload: dict[str, Any] = _to_native(
+        {
+            "job_id": job_id,
+            "filename": filename,
+            "storage_path": storage_path,
+            "fasta_sha256": fasta_sha256,
+            "lead_isolate_id": lead.record_id,
+            "summary": {
+                "total_records": len(results),
+                "threats": len(threats),
+                "neutral_decoys": len(decoys),
+                "non_viable": len(non_viable),
+                "unmatched": sum(1 for r in results if r.classification == "unmatched"),
+            },
+            "sequences": [asdict(r) for r in results],
+            "live_organ_simulation": ode_result,
+            "conserved_vulnerabilities": conserved,
+            "protein_3dmol_heatmap": heatmap_3d,
+        }
+    )
+    repo.save_analysis_job(payload)
+    return payload
+
+
+@router.get("/health", response_model=HealthResponse, tags=["System"])
+def health_check() -> HealthResponse:
+    """Return service health, GPU availability, DB mode, and model artifact status."""
+    settings = get_settings()
+    art = settings.ARTIFACTS_DIR
+    required_files = [
+        "escape_classifier.joblib",
+        "viability_regressor.joblib",
+        "ace2_affinity_regressor.joblib",
+        "bacterial_amr_classifier.joblib",
+        "esm2_spike_site_features.npz",
+        "evaluation_metrics.json",
+    ]
+    artifacts_ready = all((art / f).exists() for f in required_files)
+    gpu_avail = bool(torch.cuda.is_available())
+    gpu_name = torch.cuda.get_device_name(0) if gpu_avail else None
+    repo = get_repository()
+    return HealthResponse(
+        status="ok",
+        app_name=settings.APP_NAME,
+        version=settings.APP_VERSION,
+        temporal_cutoff_date=settings.TEMPORAL_CUTOFF_DATE,
+        esm2_model=settings.ESM2_MODEL_NAME,
+        gpu_available=gpu_avail,
+        gpu_name=gpu_name,
+        db_backend=repo.backend,
+        supabase_configured=settings.is_supabase_configured,
+        artifacts_ready=artifacts_ready,
+        extra={"eval_report_exists": settings.EVAL_REPORT_PATH.exists()},
+    )
+
+
+@router.post("/sequences/analyze", tags=["Sequence Lab"])
+async def analyze_fasta_upload(
+    file: UploadFile = File(...),
+    neutralization_rate: float = Form(default=0.35),
+    horizon_hours: float = Form(default=168.0),
+) -> dict[str, Any]:
+    """Upload a viral or bacterial FASTA file (including blind mutant mixtures) for full analysis."""
+    raw_bytes = await file.read()
+    if not raw_bytes.strip():
+        raise HTTPException(status_code=400, detail="Uploaded file is empty.")
+    try:
+        results = analyze_fasta_sequences(raw_bytes)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    return _build_fasta_job_response(
+        filename=file.filename or "upload.fasta",
+        raw_bytes=raw_bytes,
+        results=results,
+        neutralization_rate=neutralization_rate,
+        horizon_hours=horizon_hours,
+    )
+
+
+@router.post("/sequences/analyze-text", tags=["Sequence Lab"])
+def analyze_fasta_text(req: AnalyzeFastaTextRequest) -> dict[str, Any]:
+    """Analyze pasted FASTA text directly via JSON."""
+    raw_bytes = req.fasta_content.encode("utf-8")
+    try:
+        results = analyze_fasta_sequences(raw_bytes)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    return _build_fasta_job_response(
+        filename=req.filename,
+        raw_bytes=raw_bytes,
+        results=results,
+        neutralization_rate=req.neutralization_rate,
+        horizon_hours=req.horizon_hours,
+    )
+
+
+@router.post("/sequences/analyze-sample", tags=["Sequence Lab"])
+def analyze_sample_blind_fasta(
+    neutralization_rate: float = Query(default=0.35, ge=0.0, le=5.0),
+) -> dict[str, Any]:
+    """Run one-click live stage demo on the curated blind mutant + decoy FASTA."""
+    settings = get_settings()
+    sample_path = settings.DATA_CURATED_DIR / "sample_blind_test.fasta"
+    if not sample_path.exists():
+        raise HTTPException(status_code=404, detail="Sample blind FASTA not found.")
+    raw_bytes = sample_path.read_bytes()
+    results = analyze_fasta_sequences(raw_bytes)
+    return _build_fasta_job_response(
+        filename=sample_path.name,
+        raw_bytes=raw_bytes,
+        results=results,
+        neutralization_rate=neutralization_rate,
+    )
+
+
+@router.get("/sequences/jobs", tags=["Sequence Lab"])
+def list_sequence_jobs(limit: int = Query(default=20, ge=1, le=100)) -> dict[str, Any]:
+    """List recent FASTA analysis jobs."""
+    repo = get_repository()
+    return {"jobs": repo.list_analysis_jobs(limit=limit)}
+
+
+@router.get("/sequences/jobs/{job_id}", tags=["Sequence Lab"])
+def get_sequence_job(job_id: str) -> dict[str, Any]:
+    """Fetch complete stored analysis results for a given job_id."""
+    repo = get_repository()
+    job = repo.get_analysis_job(job_id)
+    if job is None:
+        raise HTTPException(status_code=404, detail=f"Job '{job_id}' not found.")
+    return job
+
+
+@router.get("/tropism/organs", tags=["Organ Explorer"])
+def get_organ_tropism(
+    pathogen_profile: str = Query(default="sars_cov_2_spike"),
+    receptor_affinity: float = Query(default=1.0, ge=0.05, le=5.0),
+    furin_cleavage_factor: float = Query(default=1.0, ge=0.5, le=3.0),
+) -> dict[str, Any]:
+    """Return HPA + GTEx receptor expression and mapped entry tropism across all 5 organs."""
+    return compute_organ_tropism_map(
+        pathogen_profile=pathogen_profile,
+        receptor_affinity_multiplier=receptor_affinity,
+        furin_cleavage_multiplier=furin_cleavage_factor,
+    )
+
+
+@router.get("/tropism/receptors", tags=["Organ Explorer"])
+def list_receptor_expression_table(
+    organ: str | None = Query(default=None),
+    gene_symbol: str | None = Query(default=None),
+) -> dict[str, Any]:
+    """Return raw curated HPA Consensus + GTEx + Normal IHC receptor rows with provenance."""
+    df = load_organ_receptor_table()
+    if organ:
+        df = df[df["organ"] == organ.lower()]
+    if gene_symbol:
+        df = df[df["gene_symbol"] == gene_symbol.upper()]
+    records = df.where(pd.notna(df), None).to_dict(orient="records")
+    return {"count": len(records), "records": records}
+
+
+@router.post("/simulation/run", tags=["Simulation Lab"])
+def run_ode_simulation(req: SimulationRequest) -> dict[str, Any]:
+    """Solve coupled 5-organ ODEs dynamically for interactive parameter sliders."""
+    params = SimulationParams(
+        pathogen_profile=req.pathogen_profile,
+        receptor_affinity=req.receptor_affinity,
+        furin_cleavage_factor=req.furin_cleavage_factor,
+        neutralization_rate=req.neutralization_rate,
+        antibody_escape=req.antibody_escape,
+        viability_factor=req.viability_factor,
+        base_replication_rate=req.base_replication_rate,
+        base_infection_rate=req.base_infection_rate,
+        immune_onset_hours=req.immune_onset_hours,
+        systemic_transfer_scale=req.systemic_transfer_scale,
+        initial_nasal_load=req.initial_nasal_load,
+        horizon_hours=req.horizon_hours,
+    )
+    out = run_coupled_ode_simulation(
+        params,
+        custom_receptor_weights=req.custom_receptor_weights,
+        include_wildtype_comparison=req.include_wildtype_comparison,
+    )
+    sim_id = str(uuid.uuid4())
+    out["simulation_id"] = sim_id
+    get_repository().save_simulation_run(
+        sim_id=sim_id,
+        pathogen_profile=req.pathogen_profile,
+        parameters=out["parameters"],
+        dominant_organ=out["simulation"]["dominant_organ"],
+        total_auc=out["simulation"]["total_systemic_auc"],
+        organ_metrics=out["simulation"]["organ_metrics"],
+        job_id=req.job_id,
+    )
+    return out
+
+
+@router.post("/simulation/what-if", tags=["Simulation Lab"])
+def run_what_if_scenarios(req: WhatIfSimulationRequest) -> dict[str, Any]:
+    """Run multiple ODE parameter scenarios side-by-side for comparative plotting."""
+    results = []
+    for item in req.scenarios:
+        r = item.params
+        params = SimulationParams(
+            pathogen_profile=r.pathogen_profile,
+            receptor_affinity=r.receptor_affinity,
+            furin_cleavage_factor=r.furin_cleavage_factor,
+            neutralization_rate=r.neutralization_rate,
+            antibody_escape=r.antibody_escape,
+            viability_factor=r.viability_factor,
+            base_replication_rate=r.base_replication_rate,
+            base_infection_rate=r.base_infection_rate,
+            immune_onset_hours=r.immune_onset_hours,
+            systemic_transfer_scale=r.systemic_transfer_scale,
+            initial_nasal_load=r.initial_nasal_load,
+            horizon_hours=r.horizon_hours,
+        )
+        sim = run_coupled_ode_simulation(
+            params,
+            custom_receptor_weights=r.custom_receptor_weights,
+            include_wildtype_comparison=False,
+        )
+        results.append({"name": item.name, **sim})
+    return {"scenario_count": len(results), "scenarios": results}
+
+
+@router.get("/vulnerability/targets", tags=["Conserved Targets"])
+def get_conserved_vulnerability_targets(
+    top_n: int = Query(default=8, ge=1, le=20),
+    window_size: int = Query(default=15, ge=5, le=40),
+    mutated_sites: str | None = Query(default=None, description="Comma-separated mutated residue positions"),
+) -> dict[str, Any]:
+    """Identify conserved low-escape target sites and orthogonal therapeutic cocktails."""
+    parsed_sites: list[int] = []
+    if mutated_sites:
+        for tok in mutated_sites.split(","):
+            tok = tok.strip()
+            if tok.isdigit():
+                parsed_sites.append(int(tok))
+    return find_conserved_vulnerability_regions(
+        top_n=top_n,
+        window_size=window_size,
+        user_mutated_sites=parsed_sites,
+    )
+
+
+@router.get("/visualization/3dmol", tags=["3D Visualization"])
+def get_3dmol_heatmap(
+    pdb_id: str = Query(default="6M0J"),
+    job_id: str | None = Query(default=None),
+) -> dict[str, Any]:
+    """Return residue-level escape & conservation color heatmap payload for 3Dmol.js."""
+    user_muts: list[dict[str, Any]] | None = None
+    if job_id:
+        job = get_repository().get_analysis_job(job_id)
+        if job is None:
+            raise HTTPException(status_code=404, detail=f"Job '{job_id}' not found.")
+        lead_id = job.get("lead_isolate_id")
+        for seq in job.get("sequences", []):
+            if seq.get("record_id") == lead_id and seq.get("pathogen_match") == "sars_cov_2_spike":
+                user_muts = seq.get("mutations")
+                break
+    return build_3dmol_heatmap(pdb_id=pdb_id, user_mutations=user_muts)
+
+
+@router.get("/visualization/pdb/{pdb_id}", tags=["3D Visualization"])
+def get_pdb_structure_file(pdb_id: str) -> FileResponse:
+    """Serve cached RCSB PDB structure file (6M0J or 6VXX) for 3Dmol.js."""
+    settings = get_settings()
+    clean_id = pdb_id.upper()
+    if clean_id not in {"6M0J", "6VXX"}:
+        raise HTTPException(status_code=404, detail="Supported PDB structures are 6M0J and 6VXX.")
+    pdb_path = settings.DATA_CURATED_DIR / "structures" / f"{clean_id}.pdb"
+    if not pdb_path.exists():
+        raise HTTPException(status_code=404, detail=f"{clean_id}.pdb not found.")
+    return FileResponse(path=pdb_path, media_type="chemical/x-pdb", filename=f"{clean_id}.pdb")
+
+
+@router.get("/evaluation/metrics", tags=["Evaluation & Audit"])
+def get_evaluation_metrics() -> dict[str, Any]:
+    """Return temporal-holdout AUROC/Recall metrics, random baselines, and VOC neutralization evidence."""
+    settings = get_settings()
+    metrics_path = settings.ARTIFACTS_DIR / "evaluation_metrics.json"
+    if not metrics_path.exists():
+        raise HTTPException(status_code=404, detail="Evaluation metrics not generated yet.")
+    metrics = json.loads(metrics_path.read_text(encoding="utf-8"))
+    voc_csv = settings.DATA_CURATED_DIR / "biontech_voc_neutralization.csv"
+    voc_rows = pd.read_csv(voc_csv).to_dict(orient="records") if voc_csv.exists() else []
+    metrics["biontech_voc_neutralization_evidence"] = voc_rows
+    return metrics
+
+
+@router.get("/evaluation/leakage-audit", tags=["Evaluation & Audit"])
+def get_leakage_audit() -> dict[str, Any]:
+    """Return cryptographic Zero Data Leakage audit proof and dataset manifest checksums."""
+    settings = get_settings()
+    metrics_path = settings.ARTIFACTS_DIR / "evaluation_metrics.json"
+    manifest_path = settings.DATA_CURATED_DIR / "dataset_manifest.json"
+    if not metrics_path.exists():
+        raise HTTPException(status_code=404, detail="Run training/evaluation first.")
+    metrics = json.loads(metrics_path.read_text(encoding="utf-8"))
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8")) if manifest_path.exists() else {}
+    return {
+        "temporal_cutoff_date": settings.TEMPORAL_CUTOFF_DATE,
+        "leakage_audits": metrics.get("leakage_audits", {}),
+        "dataset_manifest_sha256": manifest.get("curated_checksums_sha256", {}),
+        "sources": manifest.get("sources", {}),
+    }
+
+
+@router.get("/evaluation/report", tags=["Evaluation & Audit"])
+def get_eval_report_markdown(download: bool = Query(default=False)) -> Any:
+    """Return generated EVAL_REPORT.md content or downloadable markdown file."""
+    settings = get_settings()
+    report_path = settings.EVAL_REPORT_PATH
+    if not report_path.exists():
+        raise HTTPException(status_code=404, detail="EVAL_REPORT.md has not been generated yet.")
+    if download:
+        return FileResponse(path=report_path, media_type="text/markdown", filename="EVAL_REPORT.md")
+    return PlainTextResponse(content=report_path.read_text(encoding="utf-8"), media_type="text/markdown")
+
+
+@router.get("/audit/logs", tags=["Evaluation & Audit"])
+def get_audit_logs(limit: int = Query(default=50, ge=1, le=200)) -> dict[str, Any]:
+    """Return recent data provenance & analysis audit log entries."""
+    return {"logs": get_repository().list_audit_logs(limit=limit)}
