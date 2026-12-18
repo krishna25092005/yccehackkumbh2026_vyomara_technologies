@@ -1,7 +1,7 @@
 import { Suspense, useEffect, useRef, useState, type ChangeEvent, type ReactNode } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
-import { Activity, BarChart3, BookOpen, Bot, Dna, FlaskConical, GitCompare, HeartPulse, LogOut, Microscope, PanelLeftClose, PanelLeftOpen, ShieldCheck, Upload } from 'lucide-react';
+import { Activity, BarChart3, BookOpen, Bot, Dna, FlaskConical, GitCompare, HeartPulse, LogOut, MessagesSquare, Microscope, PanelLeftClose, PanelLeftOpen, ShieldCheck, Upload } from 'lucide-react';
 import { useAuth } from '@/auth/AuthContext';
 import { cn } from '@/lib/cn';
 import { PageSkeleton } from '@/components/ui';
@@ -23,6 +23,7 @@ export const OPAS_NAV: NavItem[] = [
   { to: '/app/organ-explorer', label: 'Organ Explorer', icon: <HeartPulse className="h-4 w-4" /> },
   { to: '/app/simulation-lab', label: 'ODE Simulation', icon: <Activity className="h-4 w-4" /> },
   { to: '/app/scenarios', label: 'Scenario Compare', icon: <GitCompare className="h-4 w-4" /> },
+  { to: '/app/chat', label: 'Researcher Chat', icon: <MessagesSquare className="h-4 w-4" /> },
   { to: '/app/evaluation', label: 'Temporal Audit', icon: <ShieldCheck className="h-4 w-4" /> },
   { to: '/app/references', label: 'References', icon: <BookOpen className="h-4 w-4" /> },
 ];

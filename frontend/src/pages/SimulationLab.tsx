@@ -1,8 +1,10 @@
 import { useMemo } from 'react';
 import { RotateCcw } from 'lucide-react';
 import { CartesianGrid, Legend, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { SimulationHistoryCard } from '@/components/BackendPanels';
 import { Button, Card, PageHeader } from '@/components/ui';
 import { WhatIfPanel } from '@/components/WhatIfPanel';
+import { type SavedSimulationRun } from '@/lib/api';
 import { solveCoupledOrganOde } from '@/lib/odeEngine';
 import { ORGAN_PROFILES } from '@/lib/referenceData';
 import { useOpasStore } from '@/store/useOpasStore';
@@ -20,7 +22,9 @@ export default function SimulationLab() {
     scrubHour,
     backendOde,
     backendOnline,
+    lastSimulationId,
     setOdeParam,
+    loadSavedSimulation,
   } = useOpasStore();
 
   const selectedMutation = mutations.find((m) => m.id === selectedMutationId) ?? mutations[0];
@@ -58,6 +62,11 @@ export default function SimulationLab() {
     setOdeParam('abTiter', 0.25);
     setOdeParam('spilloverMult', 1.0);
     setOdeParam('scrubHour', 72);
+  }
+
+  function handleLoadRun(run: SavedSimulationRun) {
+    void loadSavedSimulation(run);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
   return (
@@ -187,6 +196,14 @@ export default function SimulationLab() {
             viability_factor: selectedMutation ? selectedMutation.viabilityScore : 0.85,
             systemic_transfer_scale: spilloverMult,
           }}
+        />
+      </div>
+      <div className="mt-5">
+        <SimulationHistoryCard
+          backendOnline={backendOnline}
+          refreshKey={lastSimulationId}
+          activeId={lastSimulationId}
+          onSelect={handleLoadRun}
         />
       </div>
     </>

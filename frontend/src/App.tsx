@@ -56,6 +56,7 @@ const Evaluation = lazy(() => import('@/pages/Evaluation'));
 const References = lazy(() => import('@/pages/References'));
 const PathogenIdentify = lazy(() => import('@/pages/PathogenIdentify'));
 const ScenarioLab = lazy(() => import('@/pages/ScenarioLab'));
+const ResearcherChat = lazy(() => import('@/pages/ResearcherChat'));
 
 export default function App() {
   const language = useOpasStore((s) => s.language);
@@ -91,6 +92,7 @@ export default function App() {
                 <Route path="evaluation" element={<Evaluation />} />
                 <Route path="identify" element={<PathogenIdentify />} />
             <Route path="scenarios" element={<ScenarioLab />} />
+            <Route path="chat" element={<ResearcherChat />} />
                 <Route path="references" element={<References />} />
               </Route>
               <Route path="*" element={<Navigate to="/" replace />} />

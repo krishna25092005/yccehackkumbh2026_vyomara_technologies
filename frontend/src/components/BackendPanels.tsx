@@ -5,10 +5,12 @@ import {
   fetchBackendAuditLogs,
   fetchBackendDatasets,
   fetchPathogenHistory,
+  fetchSimulationRuns,
   type BackendAnalysisJob,
   type BackendAuditLog,
   type BackendDataset,
   type PathogenHistoryEntry,
+  type SavedSimulationRun,
 } from '@/lib/api';
 
 /**
@@ -32,7 +34,10 @@ function useBackendList<T>(
     let cancelled = false;
     load()
       .then((r) => {
-        if (!cancelled) setRows(r);
+        if (!cancelled) {
+          setFailed(false);
+          setRows(r);
+        }
       })
       .catch(() => {
         if (!cancelled) setFailed(true);
@@ -383,6 +388,115 @@ export function PathogenHistoryCard({
                         <span className="text-xs text-ink-soft">Summary only</span>
                       )}
                     </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </Card>
+  );
+}
+
+// ---------------------------------------------------------------------------
+
+function formatSimulationParams(params: Record<string, number | string>): string {
+  const parts: string[] = [];
+  if (typeof params.receptor_affinity === 'number') parts.push(`Kd ${params.receptor_affinity.toFixed(2)}x`);
+  if (typeof params.neutralization_rate === 'number') parts.push(`Neut ${params.neutralization_rate.toFixed(2)}`);
+  if (typeof params.antibody_escape === 'number') parts.push(`Esc ${Math.round(params.antibody_escape * 100)}%`);
+  if (typeof params.viability_factor === 'number') parts.push(`Viab ${Math.round(params.viability_factor * 100)}%`);
+  return parts.join(' · ') || 'Default params';
+}
+
+/** Saved coupled 5-organ ODE simulation runs persisted by the backend. */
+export function SimulationHistoryCard({
+  backendOnline,
+  refreshKey,
+  activeId,
+  onSelect,
+}: {
+  backendOnline: boolean;
+  refreshKey?: string | number | null;
+  activeId?: string | null;
+  onSelect?: (run: SavedSimulationRun) => void;
+}) {
+  const { rows, failed } = useBackendList<SavedSimulationRun>(
+    backendOnline,
+    () => fetchSimulationRuns(15).then((r) => r.runs ?? []),
+    refreshKey,
+  );
+
+  return (
+    <Card
+      title="Simulation History"
+      actions={
+        rows?.length ? (
+          <span className="rounded-full bg-surface px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide text-ink-soft">
+            Latest {rows.length}
+          </span>
+        ) : null
+      }
+    >
+      <p className="mb-3 text-xs text-ink-soft">
+        Coupled 5-organ ODE runs persisted by the backend. Load any saved run to restore its parameters in the Simulation Lab.
+      </p>
+      {!backendOnline || failed ? (
+        <Empty failed what="simulation history" />
+      ) : rows === null ? (
+        <Pending />
+      ) : rows.length === 0 ? (
+        <Empty failed={false} what="simulation runs" />
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="min-w-full text-sm">
+            <thead className="text-left text-xs uppercase text-slate-500">
+              <tr>
+                <th className={TH}>Profile</th>
+                <th className={TH}>Parameters</th>
+                <th className={TH}>Dominant</th>
+                <th className={TH}>Peak Load</th>
+                <th className={TH}>Systemic AUC</th>
+                <th className={TH}>Recorded</th>
+                {onSelect && <th className={TH}>Action</th>}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {rows.map((run) => {
+                const selected = activeId === run.id;
+                const dominantPeak = run.organ_metrics?.[run.dominant_organ]?.peak_load;
+                return (
+                  <tr key={run.id} className={selected ? 'bg-brand-50/40' : undefined}>
+                    <td className={`${TD} font-medium text-ink capitalize whitespace-nowrap`}>
+                      {run.pathogen_profile.replace(/_/g, ' ')}
+                    </td>
+                    <td className={`${TD} font-mono text-xs text-ink-soft whitespace-nowrap`}>
+                      {formatSimulationParams(run.parameters ?? {})}
+                    </td>
+                    <td className={`${TD} capitalize font-medium text-ink whitespace-nowrap`}>
+                      {run.dominant_organ}
+                    </td>
+                    <td className={`${TD} font-mono text-xs text-ink-soft whitespace-nowrap`}>
+                      {typeof dominantPeak === 'number' ? dominantPeak.toFixed(3) : '—'}
+                    </td>
+                    <td className={`${TD} font-mono text-xs font-semibold text-ink whitespace-nowrap`}>
+                      {typeof run.total_systemic_auc === 'number' ? run.total_systemic_auc.toFixed(1) : '—'}
+                    </td>
+                    <td className={`${TD} whitespace-nowrap text-xs text-ink-soft`}>
+                      {run.created_at ? shortTime(run.created_at) : '—'}
+                    </td>
+                    {onSelect && (
+                      <td className={TD}>
+                        <button
+                          type="button"
+                          onClick={() => onSelect(run)}
+                          className="rounded-full bg-surface px-3 py-1 text-xs font-semibold text-brand-700 transition hover:bg-brand-50"
+                        >
+                          {selected ? 'Loaded' : 'Open'}
+                        </button>
+                      </td>
+                    )}
                   </tr>
                 );
               })}

@@ -931,3 +931,160 @@ export async function askOpasAssistant(payload: {
     45000,
   );
 }
+
+/* ---------------------------------------------------------------- *
+ * Researcher chat. Messages are persisted by the backend and also
+ * broadcast over Ably, so the page loads history over REST and then
+ * listens for anything that arrives after it.
+ * ---------------------------------------------------------------- */
+
+export type ChatStatus = {
+  enabled: boolean;
+  channel_prefix: string;
+  key_id: string | null;
+  token_ttl_seconds: number;
+  auth_required: boolean;
+};
+
+export type ChatRoom = {
+  id: string;
+  name: string;
+  topic: string;
+  description: string;
+  created_by: string;
+  created_at: string;
+  message_count: number;
+  last_message_at: string | null;
+  last_sender_name: string | null;
+  last_message_preview: string | null;
+  ably_channel: string;
+};
+
+export type ChatAttachment = {
+  kind: 'fasta_job' | 'simulation_run' | 'pdb_target' | 'mutation';
+  ref_id: string;
+  title: string;
+  subtitle?: string | null;
+  metrics?: Record<string, unknown>;
+  route?: string | null;
+};
+
+export type ChatMessage = {
+  id: string;
+  room_id: string;
+  content: string;
+  message_type: 'text' | 'finding' | 'system';
+  sender_id: string;
+  sender_name: string;
+  sender_role?: string | null;
+  sender_org?: string | null;
+  reply_to_id?: string | null;
+  attachment?: ChatAttachment | null;
+  reactions?: Record<string, string[]>;
+  created_at: string;
+};
+
+export function fetchChatStatus(): Promise<ChatStatus> {
+  return requestJson<ChatStatus>('/chat/status', undefined, 15000);
+}
+
+export function fetchChatRooms(): Promise<{ rooms: ChatRoom[]; ably_enabled: boolean }> {
+  return requestJson<{ rooms: ChatRoom[]; ably_enabled: boolean }>('/chat/rooms', undefined, 20000);
+}
+
+export function createChatRoom(body: {
+  name: string;
+  topic?: string;
+  description?: string;
+}): Promise<ChatRoom> {
+  return requestJson<ChatRoom>(
+    '/chat/rooms',
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    },
+    20000,
+  );
+}
+
+export function fetchChatMessages(
+  roomId: string,
+  limit = 80,
+): Promise<{ room: ChatRoom; count: number; messages: ChatMessage[] }> {
+  return requestJson<{ room: ChatRoom; count: number; messages: ChatMessage[] }>(
+    `/chat/rooms/${encodeURIComponent(roomId)}/messages?limit=${limit}`,
+    undefined,
+    25000,
+  );
+}
+
+export function postChatMessage(
+  roomId: string,
+  body: {
+    content: string;
+    message_type?: 'text' | 'finding' | 'system';
+    sender_name?: string;
+    sender_role?: string;
+    attachment?: ChatAttachment;
+  },
+): Promise<{ message: ChatMessage; realtime_published: boolean }> {
+  return requestJson<{ message: ChatMessage; realtime_published: boolean }>(
+    `/chat/rooms/${encodeURIComponent(roomId)}/messages`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    },
+    25000,
+  );
+}
+
+export function toggleChatReaction(
+  roomId: string,
+  messageId: string,
+  reaction: 'verify' | 'flag' | 'insight' | 'ack',
+): Promise<{ message: ChatMessage; realtime_published: boolean }> {
+  return requestJson<{ message: ChatMessage; realtime_published: boolean }>(
+    `/chat/rooms/${encodeURIComponent(roomId)}/messages/${encodeURIComponent(messageId)}/reactions`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ reaction }),
+    },
+    20000,
+  );
+}
+
+/** Mint a scoped Ably token. The API key itself never reaches the browser. */
+export function mintChatToken(clientId?: string): Promise<Record<string, unknown>> {
+  return requestJson<Record<string, unknown>>(
+    '/chat/token',
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(clientId ? { client_id: clientId } : {}),
+    },
+    20000,
+  );
+}
+
+/** Saved ODE runs, so the Simulation Lab can show what was run before. */
+export type SavedSimulationRun = {
+  id: string;
+  job_id: string | null;
+  pathogen_profile: string;
+  parameters: Record<string, number | string>;
+  dominant_organ: string;
+  total_systemic_auc: number;
+  organ_metrics: Record<string, { auc_load: number; peak_load: number; final_load: number }>;
+  created_at?: string;
+};
+
+export function fetchSimulationRuns(limit = 10): Promise<{ count: number; runs: SavedSimulationRun[] }> {
+  return requestJson<{ count: number; runs: SavedSimulationRun[] }>(
+    `/simulation/runs?limit=${limit}`,
+    undefined,
+    20000,
+  );
+}

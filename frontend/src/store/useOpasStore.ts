@@ -28,6 +28,7 @@ import {
   type BackendTargetRegion,
   type BackendTropismResponse,
   type PathogenIdentifyResponse,
+  type SavedSimulationRun,
 } from '@/lib/api';
 
 const IDENTIFY_SESSION_KEY = 'opas.pathogenIdentify.v1';
@@ -189,6 +190,7 @@ interface OpasState {
   backendLabel: string;
   isAnalyzing: boolean;
   lastJobId: string | null;
+  lastSimulationId: string | null;
 
   pathogenMode: PathogenMode;
   cutoffDate: string;
@@ -232,6 +234,7 @@ interface OpasState {
   setEvidenceTimelineYear: (year: string) => void;
   setOdeParam: (key: 'affinityMult' | 'neutralization' | 'abTiter' | 'spilloverMult' | 'scrubHour', value: number) => void;
   syncBackendOde: () => Promise<void>;
+  loadSavedSimulation: (run: SavedSimulationRun) => Promise<void>;
   analyzeFastaText: (text: string) => Promise<void>;
   analyzeFastaFileUpload: (file: File) => Promise<void>;
   runSampleStageTest: () => Promise<void>;
@@ -259,6 +262,7 @@ export const useOpasStore = create<OpasState>((set, get) => ({
   backendLabel: 'Local Engine',
   isAnalyzing: false,
   lastJobId: null,
+  lastSimulationId: null,
 
   pathogenMode: 'viral',
   cutoffDate: '2021-10-31',
@@ -391,7 +395,56 @@ export const useOpasStore = create<OpasState>((set, get) => ({
         systemic_transfer_scale: state.spilloverMult,
         horizon_hours: 240,
       });
-      set({ backendOde: mapBackendSimToSeries(res) });
+      set({
+        backendOde: mapBackendSimToSeries(res),
+        lastSimulationId: res.simulation_id ?? null,
+      });
+    } catch {
+      // keep local RK4 engine seamlessly
+    }
+  },
+
+  loadSavedSimulation: async (run) => {
+    window.clearTimeout(odeTimer);
+    const params = run.parameters ?? {};
+    const affRaw = Number(params.receptor_affinity);
+    const neutRaw = Number(params.neutralization_rate);
+    const escRaw = Number(params.antibody_escape);
+    const viabRaw = Number(params.viability_factor);
+
+    const nextAffinity = Number.isFinite(affRaw) ? Math.min(3.0, Math.max(0.2, affRaw)) : get().affinityMult;
+    const nextNeut = Number.isFinite(neutRaw)
+      ? Math.min(2.5, Math.max(0, Math.round((neutRaw / 0.35) * 20) / 20))
+      : get().neutralization;
+    const nextMode: PathogenMode = run.pathogen_profile === 'bacterial_amr' ? 'bacterial_amr' : 'viral';
+    const validOrgans: OrganId[] = ['nasal', 'lung', 'gut', 'cns', 'liver'];
+    const nextOrgan = validOrgans.includes(run.dominant_organ as OrganId)
+      ? (run.dominant_organ as OrganId)
+      : get().selectedOrgan;
+
+    set({
+      affinityMult: nextAffinity,
+      neutralization: nextNeut,
+      pathogenMode: nextMode,
+      selectedOrgan: nextOrgan,
+    });
+
+    if (!get().backendOnline) return;
+    try {
+      const mut = get().mutations.find((m) => m.id === get().selectedMutationId) ?? get().mutations[0];
+      const res = await postRunBackendSimulation({
+        pathogen_profile: run.pathogen_profile || (nextMode === 'bacterial_amr' ? 'bacterial_amr' : 'sars_cov_2_spike'),
+        receptor_affinity: nextAffinity,
+        neutralization_rate: Number.isFinite(neutRaw) ? neutRaw : Math.max(0.05, nextNeut * 0.35),
+        antibody_escape: Number.isFinite(escRaw) ? escRaw : mut ? mut.escapeProbability * 0.85 : 0.25,
+        viability_factor: Number.isFinite(viabRaw) ? viabRaw : mut ? mut.viabilityScore : 0.9,
+        systemic_transfer_scale: get().spilloverMult,
+        horizon_hours: 240,
+      });
+      set({
+        backendOde: mapBackendSimToSeries(res),
+        lastSimulationId: res.simulation_id ?? run.id,
+      });
     } catch {
       // keep local RK4 engine seamlessly
     }
@@ -412,6 +465,7 @@ export const useOpasStore = create<OpasState>((set, get) => ({
         backendOnline: true,
         isAnalyzing: false,
         lastJobId: job.job_id,
+        lastSimulationId: job.live_organ_simulation?.simulation_id ?? null,
         mutations: mapped,
         selectedMutationId: lead ? lead.id : '',
         selectedOrgan: lead ? lead.primaryOrgan : 'nasal',
@@ -435,6 +489,7 @@ export const useOpasStore = create<OpasState>((set, get) => ({
         selectedOrgan: nextMut ? nextMut.primaryOrgan : 'nasal',
         affinityMult: nextMut ? nextMut.affinityShift : 1.0,
         backendOde: null,
+        lastSimulationId: null,
       });
     }
   },
@@ -450,6 +505,7 @@ export const useOpasStore = create<OpasState>((set, get) => ({
         backendOnline: true,
         isAnalyzing: false,
         lastJobId: job.job_id,
+        lastSimulationId: job.live_organ_simulation?.simulation_id ?? null,
         mutations: mapped,
         selectedMutationId: lead ? lead.id : '',
         selectedOrgan: lead ? lead.primaryOrgan : 'nasal',
@@ -471,6 +527,7 @@ export const useOpasStore = create<OpasState>((set, get) => ({
         backendOnline: true,
         isAnalyzing: false,
         lastJobId: job.job_id,
+        lastSimulationId: job.live_organ_simulation?.simulation_id ?? null,
         mutations: mapped,
         selectedMutationId: lead ? lead.id : '',
         selectedOrgan: lead ? lead.primaryOrgan : 'nasal',
@@ -489,6 +546,7 @@ export const useOpasStore = create<OpasState>((set, get) => ({
       mutations: [],
       selectedMutationId: null,
       backendOde: null,
+      lastSimulationId: null,
     }),
 
   setPathogenIdentifyField: (key, value) =>
