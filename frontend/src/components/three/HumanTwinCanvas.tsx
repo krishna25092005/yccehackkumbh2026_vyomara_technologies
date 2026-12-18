@@ -2,7 +2,7 @@ import { Component, Suspense, useEffect, useRef, useState, type ReactNode } from
 import { Canvas } from "@react-three/fiber";
 import { useProgress } from "@react-three/drei";
 import { Minus, Plus, RotateCcw, RotateCw } from "lucide-react";
-import { IMPACT_RED, ORGAN_IDS, impactLabel, useOrganImpact } from "@/lib/organImpact";
+import { ORGAN_IDS, impactLabel, useOrganImpact } from "@/lib/organImpact";
 import { ORGAN_PROFILES } from "@/lib/referenceData";
 import { useOpasStore } from "@/store/useOpasStore";
 import type { LevelId, OrganId } from "@/types/opas";
@@ -164,7 +164,7 @@ export default function HumanTwinCanvas({ mode = "full", organ: fixedOrgan, bust
       {mode === "organ" && organ && impact[organ].level !== "none" && (
         <span
           className="pointer-events-none absolute left-2 top-2 rounded-full px-2 py-0.5 text-[11px] font-semibold text-white shadow-sm"
-          style={{ backgroundColor: IMPACT_RED }}
+          style={{ backgroundColor: impact[organ].color }}
         >
           {impactLabel(impact[organ].level)}
         </span>
@@ -191,7 +191,7 @@ export default function HumanTwinCanvas({ mode = "full", organ: fixedOrgan, bust
                     <span
                       aria-hidden
                       className="h-1.5 w-1.5 shrink-0 rounded-full"
-                      style={{ backgroundColor: IMPACT_RED }}
+                      style={{ backgroundColor: impact[o.id].color }}
                     />
                   )}
                   {o.name}

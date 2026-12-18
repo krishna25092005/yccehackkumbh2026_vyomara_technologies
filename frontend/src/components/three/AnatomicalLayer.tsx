@@ -2,7 +2,7 @@ import { useEffect, useMemo } from "react";
 import { useGLTF, useTexture } from "@react-three/drei";
 import { useThree, type ThreeEvent } from "@react-three/fiber";
 import * as THREE from "three";
-import { IMPACT_RED, type OrganImpactMap } from "@/lib/organImpact";
+import { ORGAN_IDS, type OrganImpactMap } from "@/lib/organImpact";
 import type { OrganId } from "@/types/opas";
 import type { AnatomyLevel } from "./manifest";
 import { makeTissueMaterial, type SkinMaps } from "./tissueMaterial";
@@ -17,8 +17,6 @@ interface Props {
   impact?: OrganImpactMap;
   onPick?: (organ: OrganId) => void;
 }
-
-const RED = new THREE.Color(IMPACT_RED);
 
 // See-through layers are painted from the inside out, so the skin always lies over the muscles.
 const DRAW_ORDER: Record<string, number> = {
@@ -73,23 +71,23 @@ export function AnatomicalLayer({
 
   useEffect(() => () => parts.forEach((p) => p.material.dispose()), [parts]);
 
-  // Paint the organs the pathogen reaches red, and put the rest back to their own colour.
+  // Light up the organs the pathogen reaches, and let the rest go quiet again.
   useEffect(() => {
+    const anyHit = Boolean(impact) && ORGAN_IDS.some((id) => impact![id].tint > 0);
     for (const { material, organ } of parts) {
-      const base = material.userData.baseColor as THREE.Color | undefined;
-      if (!base) continue;
-      const tint = organ && impact ? impact[organ].tint : 0;
-      material.color.copy(base);
-      if (tint > 0) {
-        material.color.lerp(RED, 0.62 * tint);
-        material.emissive.copy(RED);
-        material.emissiveIntensity = 0.32 * tint;
-      } else {
-        material.emissiveIntensity = 0;
-      }
+      const strength = material.userData.impact as { value: number } | undefined;
+      const colour = material.userData.impactColor as { value: THREE.Color } | undefined;
+      const quiet = material.userData.quiet as { value: number } | undefined;
+      if (!strength || !colour || !quiet) continue; // the skin carries no organ, so it never lights up
+      const hit = organ && impact ? impact[organ] : null;
+      strength.value = hit ? hit.tint : 0;
+      // Greying only helps next to the organs that are lit; on its own an
+      // organ keeps its real colour and the caption says whether it is affected.
+      quiet.value = hit && hit.tint > 0 ? 0 : anyHit && !onlyOrgan ? 0.8 : 0;
+      if (hit && hit.tint > 0) colour.value.set(hit.color);
     }
     invalidate();
-  }, [parts, impact, invalidate]);
+  }, [parts, impact, onlyOrgan, invalidate]);
 
   useEffect(() => {
     for (const { mesh, material, organ } of parts) {

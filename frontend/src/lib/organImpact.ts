@@ -12,9 +12,11 @@ export interface OrganImpact {
   load: number;
   /** This organ's load against the worst-hit organ's, 0..1: which compartments carry the infection. */
   share: number;
-  /** How red the organ is drawn, 0..1: `share` damped when the whole run stays mild. */
+  /** How strongly the organ glows, 0..1: `share` damped when the whole run stays mild. */
   tint: number;
   level: ImpactLevel;
+  /** Colour of that glow and of the matching dot in the controls. */
+  color: string;
 }
 
 export type OrganImpactMap = Record<OrganId, OrganImpact>;
@@ -30,11 +32,23 @@ const HIGH = 0.66;
 const MODERATE = 0.33;
 const LOW = 0.12;
 
-/** The red used for an affected organ, in the 3D model and in the labels beside it. */
-export const IMPACT_RED = '#dc2626';
+/**
+ * Warmer as more of the infection sits in the organ, so the worst-hit ones
+ * stand out among several affected at once.
+ */
+const LEVEL_COLOR: Record<ImpactLevel, string> = {
+  high: '#ef4444',
+  moderate: '#f97316',
+  low: '#f59e0b',
+  none: '#f59e0b',
+};
+
+export function impactColor(level: ImpactLevel): string {
+  return LEVEL_COLOR[level];
+}
 
 export const EMPTY_IMPACT: OrganImpactMap = Object.fromEntries(
-  ORGAN_IDS.map((id) => [id, { load: 0, share: 0, tint: 0, level: 'none' as ImpactLevel }]),
+  ORGAN_IDS.map((id) => [id, { load: 0, share: 0, tint: 0, level: 'none' as ImpactLevel, color: '#f59e0b' }]),
 ) as OrganImpactMap;
 
 /**
@@ -56,7 +70,13 @@ export function impactFromPeaks(peaks: Partial<Record<OrganId, number>> | undefi
     const share = Math.min(1, loads[i] / max);
     const level: ImpactLevel =
       share >= HIGH ? 'high' : share >= MODERATE ? 'moderate' : share >= LOW ? 'low' : 'none';
-    out[id] = { load: loads[i], share, tint: level === 'none' ? 0 : share * severity, level };
+    out[id] = {
+      load: loads[i],
+      share,
+      tint: level === 'none' ? 0 : share * severity,
+      level,
+      color: LEVEL_COLOR[level],
+    };
   });
   return out;
 }

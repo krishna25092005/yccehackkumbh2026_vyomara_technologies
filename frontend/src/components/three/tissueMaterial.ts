@@ -110,8 +110,6 @@ export function makeTissueMaterial(
   const base = source as THREE.MeshPhysicalMaterial;
   material.name = source.name;
   if (base.color) material.color.copy(base.color);
-  // Kept so an organ can be tinted towards red and put back to its own colour afterwards.
-  material.userData.baseColor = material.color.clone();
   material.roughness = base.roughness ?? 0.5;
   material.metalness = 0;
   material.clearcoat = base.clearcoat ?? 0;
@@ -129,11 +127,46 @@ export function makeTissueMaterial(
     return material;
   }
 
+  // How affected this organ is and in what colour. Organs are already pink and
+  // red, so a flat tint disappears into them: light the organ from within and
+  // rim its silhouette instead, which reads against any tissue colour.
+  const uImpact = { value: 0 };
+  const uImpactColor = { value: new THREE.Color("#ef4444") };
+  const uQuiet = { value: 0 };
+  material.userData.impact = uImpact;
+  material.userData.impactColor = uImpactColor;
+  material.userData.quiet = uQuiet;
+
   const detail = DETAIL[source.name.replace(/^T_/, "")];
-  if (!detail) return material;
-  const uTissue = { value: new THREE.Vector3(...detail) };
+  const uTissue = { value: new THREE.Vector3(...(detail ?? [0, 1, 0])) };
 
   material.onBeforeCompile = (shader) => {
+    shader.uniforms.uImpact = uImpact;
+    shader.uniforms.uImpactColor = uImpactColor;
+    shader.uniforms.uQuiet = uQuiet;
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        "#include <common>",
+        "#include <common>\nuniform float uImpact;\nuniform vec3 uImpactColor;\nuniform float uQuiet;"
+      )
+      .replace(
+        "#include <opaque_fragment>",
+        /* glsl */ `
+        // Everything the pathogen does not reach falls back to grey, so the
+        // affected organs are the only coloured thing in the body.
+        if (uQuiet > 0.001) {
+          float qLum = dot(outgoingLight, vec3(.299,.587,.114));
+          outgoingLight = mix(outgoingLight, vec3(qLum)*.96, uQuiet);
+        }
+        // An affected organ burns through its own colour and is rimmed with light.
+        if (uImpact > 0.001) {
+          float iRim = pow(1. - abs(dot(normalize(vNormal), normalize(vViewPosition))), 1.5);
+          outgoingLight = outgoingLight*(1. - uImpact*.72) + uImpactColor*uImpact*(.62 + iRim*1.7);
+        }
+        #include <opaque_fragment>`
+      );
+
+    if (!detail) return;
     shader.uniforms.uTissue = uTissue;
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", "#include <common>\nvarying vec3 vTissuePos;")
@@ -161,6 +194,6 @@ export function makeTissueMaterial(
         }`
       );
   };
-  material.customProgramCacheKey = () => "tissue-detail";
+  material.customProgramCacheKey = () => (detail ? "tissue-detail" : "tissue-plain");
   return material;
 }
