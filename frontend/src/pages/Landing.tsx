@@ -49,6 +49,9 @@ import moduleOrganImg from '@/assets/opas/module_organ_explorer.jpg';
 import moduleSimImg from '@/assets/opas/module_simulation_audit.jpg';
 import whyConservedImg from '@/assets/opas/why_conserved_targets.jpg';
 import ctaBackdropImg from '@/assets/opas/cta_backdrop.webp';
+import stepUploadImg from '@/assets/opas/step_upload.jpg';
+import stepScoreImg from '@/assets/opas/step_score.jpg';
+import stepSimulateImg from '@/assets/opas/step_simulate.jpg';
 
 function Appear({
   children,
@@ -152,14 +155,20 @@ const MODULE_CARDS = [
 const STEPS = [
   {
     title: 'Upload blind FASTA',
+    img: stepUploadImg,
+    alt: 'Researcher typing on a laptop beside a rack of sample tubes',
     text: 'Submit unseen viral or bacterial sequences mixing escape/tropism variants with neutral decoys for instant Biopython-grade QC.',
   },
   {
     title: 'Score escape & tropism',
+    img: stepScoreImg,
+    alt: 'Scientist holding a sample tube up to the light',
     text: 'Evaluate pre-cutoff calibrated escape probability, ESM-2 viability, and organ-specific receptor susceptibility across five compartments.',
   },
   {
     title: 'Simulate organ kinetics',
+    img: stepSimulateImg,
+    alt: 'Researcher explaining curves on a whiteboard to colleagues',
     text: 'Solve coupled within-host ODE curves under immune pressure and export reproducible temporal-holdout metrics in EVAL_REPORT.md.',
   },
 ];
@@ -746,7 +755,7 @@ function WhyOpas() {
               <div className="relative min-h-[260px] overflow-hidden rounded-3xl">
                 <img
                   src={whyConservedImg}
-                  alt="Conserved viral protein vulnerability pocket"
+                  alt="Scientist examining a molecular model"
                   loading="lazy"
                   className="h-full w-full object-cover"
                 />
@@ -798,6 +807,7 @@ function HowItWorks() {
               <span className="relative flex h-12 w-12 items-center justify-center rounded-full border border-black/10 bg-white text-sm font-semibold shadow-soft">
                 0{i + 1}
               </span>
+              <img src={s.img} alt={s.alt} loading="lazy" className="mt-6 aspect-[3/2] w-full rounded-3xl object-cover shadow-soft" />
               <h3 className="mt-6 text-2xl font-semibold leading-tight tracking-tight">{s.title}</h3>
               <p className="mt-3 text-sm leading-relaxed text-ink-soft">{s.text}</p>
             </Reveal>
