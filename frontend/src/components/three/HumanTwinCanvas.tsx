@@ -2,8 +2,9 @@ import { Component, Suspense, useEffect, useRef, useState, type ReactNode } from
 import { Canvas } from "@react-three/fiber";
 import { useProgress } from "@react-three/drei";
 import { Minus, Plus, RotateCcw, RotateCw } from "lucide-react";
-import { ORGAN_IDS, impactLabel, useOrganImpact } from "@/lib/organImpact";
+import { impactLabel, useOrganImpact } from "@/lib/organImpact";
 import { ORGAN_PROFILES } from "@/lib/referenceData";
+import { readTwinSettings, writeTwinSettings } from "@/lib/viewSettings";
 import { useOpasStore } from "@/store/useOpasStore";
 import type { LevelId, OrganId } from "@/types/opas";
 import { AnatomicalLayer, SkinLayer } from "./AnatomicalLayer";
@@ -75,9 +76,18 @@ export default function HumanTwinCanvas({ mode = "full", organ: fixedOrgan, bust
   const isolateOrgan = useOpasStore((s) => s.isolateOrgan);
   const showWholeBody = useOpasStore((s) => s.showWholeBody);
   const setOrganInBody = useOpasStore((s) => s.setOrganInBody);
-  const [quality, setQuality] = useState<Quality>(() => (full ? initialQuality() : "lite"));
+  // Saved settings win over the device guess; the preview is always lite.
+  const [quality, setQuality] = useState<Quality>(() =>
+    full ? (readTwinSettings().quality ?? initialQuality()) : "lite",
+  );
   const [failed, setFailed] = useState<string[]>([]);
-  const [spin, setSpin] = useState(false);
+  const [spin, setSpin] = useState(() => (full ? (readTwinSettings().animate ?? false) : false));
+
+  /** Turning is a setting, so it survives a reload, including when a drag stops it. */
+  function changeSpin(next: boolean) {
+    setSpin(next);
+    if (full) writeTwinSettings({ animate: next });
+  }
   const rig = useRef<RigApi | null>(null);
   const box = useRef<HTMLDivElement>(null);
   const [onScreen, setOnScreen] = useState(false);
@@ -97,9 +107,6 @@ export default function HumanTwinCanvas({ mode = "full", organ: fixedOrgan, bust
   // Which compartments this pathogen reaches. The landing-page preview has no
   // pathogen context, so it stays untinted and skips the solve.
   const impact = useOrganImpact(mode !== "preview");
-  const affectedNames = ORGAN_IDS.filter((id) => impact[id].level !== "none").map(
-    (id) => ORGAN_PROFILES.find((o) => o.id === id)?.name ?? id,
-  );
   const organName = ORGAN_PROFILES.find((o) => o.id === selectedOrgan)?.name;
   const skin = layers.find((l) => l.id === "level1");
   const solidSkin = Boolean(skin?.visible && skin.opacity >= 100);
@@ -179,7 +186,7 @@ export default function HumanTwinCanvas({ mode = "full", organ: fixedOrgan, bust
             spin={turning && !scrollRotate}
             wheelZoom={full}
             api={rig}
-            onUserMove={() => setSpin(false)}
+            onUserMove={() => changeSpin(false)}
           />
           {full && !organ && <Pedestal />}
           {LEVELS.map((level) => {
@@ -219,13 +226,11 @@ export default function HumanTwinCanvas({ mode = "full", organ: fixedOrgan, bust
 
         {full && (
           <div className="pointer-events-none absolute inset-x-3 bottom-3 flex flex-col items-center gap-2">
-            {(failed.length > 0 || organ || affectedNames.length > 0) && (
+            {(failed.length > 0 || organ) && (
               <p aria-live="polite" className="text-center text-xs text-ink-soft">
                 {failed.length > 0
                   ? `Could not load: ${failed.join(", ")}.`
-                  : organ
-                    ? `Showing ${organName} only, ${impactLabel(impact[organ].level).toLowerCase()} (peak load ${impact[organ].load.toFixed(2)})`
-                    : `Red marks where this pathogen spreads: ${affectedNames.join(", ")}.`}
+                  : `Showing ${organName} only, ${impactLabel(impact[organ!].level).toLowerCase()} (peak load ${impact[organ!].load.toFixed(2)})`}
               </p>
             )}
             <div
@@ -233,15 +238,19 @@ export default function HumanTwinCanvas({ mode = "full", organ: fixedOrgan, bust
               aria-label="3D view controls"
               className="pointer-events-auto flex max-w-full flex-nowrap items-center justify-center gap-1 rounded-full bg-white p-1 shadow-soft"
             >
-              <button
-                type="button"
-                aria-pressed={spin}
-                onClick={() => setSpin((s) => !s)}
-                aria-label="Rotate"
-                className={`${spin ? on : off} inline-flex items-center gap-1.5`}
+              <label
+                title="Turn the body slowly"
+                className={`${off} inline-flex cursor-pointer items-center gap-1.5`}
               >
-                <RotateCw className="h-4 w-4" aria-hidden /> <span className="hidden min-[480px]:inline">Rotate</span>
-              </button>
+                <input
+                  type="checkbox"
+                  checked={spin}
+                  onChange={(e) => changeSpin(e.target.checked)}
+                  className="h-3.5 w-3.5 accent-brand-600"
+                />
+                <RotateCw className="h-4 w-4" aria-hidden />
+                <span className="hidden min-[480px]:inline">Animate</span>
+              </label>
               <button type="button" aria-label="Zoom out" onClick={() => rig.current?.zoom(1.3)} className={off}>
                 <Minus className="h-3.5 w-3.5" />
               </button>
@@ -251,7 +260,7 @@ export default function HumanTwinCanvas({ mode = "full", organ: fixedOrgan, bust
               <button
                 type="button"
                 onClick={() => {
-                  setSpin(false);
+                  changeSpin(false);
                   rig.current?.reset();
                 }}
                 aria-label="Reset view"
@@ -265,7 +274,11 @@ export default function HumanTwinCanvas({ mode = "full", organ: fixedOrgan, bust
                 title="HD needs a stronger graphics card"
                 onClick={() => {
                   setFailed([]);
-                  setQuality((q) => (q === "hd" ? "lite" : "hd"));
+                  setQuality((q) => {
+                    const next = q === "hd" ? "lite" : "hd";
+                    writeTwinSettings({ quality: next });
+                    return next;
+                  });
                 }}
                 className={quality === "hd" ? on : off}
               >

@@ -159,14 +159,31 @@ export function CameraRig({ organ, inBody, bust = false, scrollRotate = false, s
   }, [scrollRotate, camera, invalidate]);
 
   useFrame((_, delta) => {
-    if (!goal.current || !controls.current) return;
-    const t = 1 - Math.exp(-7 * Math.min(delta, 0.05));
-    camera.position.lerp(goal.current.position, t);
-    controls.current.target.lerp(goal.current.target, t);
-    controls.current.update();
-    if (camera.position.distanceTo(goal.current.position) < 0.002) goal.current = null;
-    invalidate();
+    const ctl = controls.current;
+    if (!ctl) return;
+
+    if (goal.current) {
+      const t = 1 - Math.exp(-7 * Math.min(delta, 0.05));
+      camera.position.lerp(goal.current.position, t);
+      ctl.target.lerp(goal.current.target, t);
+      ctl.update();
+      if (camera.position.distanceTo(goal.current.position) < 0.002) goal.current = null;
+      invalidate();
+      return;
+    }
+
+    // This canvas renders on demand, so OrbitControls' autoRotate gets no
+    // frames once the camera has settled. The turn has to keep asking for
+    // them, which also keeps an idle view from drawing at all.
+    if (spin) {
+      ctl.update();
+      invalidate();
+    }
   });
+
+  useEffect(() => {
+    if (spin) invalidate();
+  }, [spin, invalidate]);
 
   return (
     <OrbitControls

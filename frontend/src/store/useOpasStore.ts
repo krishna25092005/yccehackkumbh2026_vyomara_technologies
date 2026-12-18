@@ -8,13 +8,10 @@ import type {
   OrganId,
   PathogenMode,
 } from '@/types/opas';
-import {
-  getLayerPreset,
-  INITIAL_ANATOMICAL_LAYERS,
-  SAMPLE_BLIND_FASTA,
-} from '@/lib/referenceData';
+import { getLayerPreset, SAMPLE_BLIND_FASTA } from '@/lib/referenceData';
 import { parseAndAnalyzeFasta } from '@/lib/fastaParser';
 import { applySiteLanguage, getStoredLanguage } from '@/lib/translate';
+import { hydratedLayers, layersForStorage, readTwinSettings, writeTwinSettings } from '@/lib/viewSettings';
 import {
   fetchBackendConservedTargets,
   fetchBackendHealth,
@@ -271,11 +268,11 @@ export const useOpasStore = create<OpasState>((set, get) => ({
   mutations: [],
   selectedMutationId: null,
 
-  layers: INITIAL_ANATOMICAL_LAYERS,
+  layers: hydratedLayers(),
   selectedOrgan: 'lung',
   organOnly: false,
-  organInBody: false,
-  anatomyPreset: 'clinical_focus',
+  organInBody: readTwinSettings().organInBody ?? false,
+  anatomyPreset: readTwinSettings().anatomyPreset ?? 'clinical_focus',
   evidenceTimelineYear: '2021-10 (Pre-Omicron Cutoff)',
 
   affinityMult: 1.35,
@@ -337,7 +334,10 @@ export const useOpasStore = create<OpasState>((set, get) => ({
   setSelectedOrgan: (selectedOrgan) => set({ selectedOrgan }),
   isolateOrgan: (selectedOrgan) => set({ selectedOrgan, organOnly: true }),
   showWholeBody: () => set({ organOnly: false }),
-  setOrganInBody: (organInBody) => set({ organInBody }),
+  setOrganInBody: (organInBody) => {
+    writeTwinSettings({ organInBody });
+    set({ organInBody });
+  },
   setSelectedMutationId: (selectedMutationId) => {
     set((state) => {
       const mut = state.mutations.find((m) => m.id === selectedMutationId);
@@ -351,22 +351,31 @@ export const useOpasStore = create<OpasState>((set, get) => ({
   },
 
   toggleLayerVisible: (id) =>
-    set((state) => ({
-      layers: state.layers.map((l) => (l.id === id ? { ...l, visible: !l.visible } : l)),
-    })),
+    set((state) => {
+      const layers = state.layers.map((l) => (l.id === id ? { ...l, visible: !l.visible } : l));
+      writeTwinSettings({ layers: layersForStorage(layers) });
+      return { layers };
+    }),
 
   setLayerOpacity: (id, opacity) =>
-    set((state) => ({
-      layers: state.layers.map((l) => (l.id === id ? { ...l, opacity, visible: opacity > 0 } : l)),
-    })),
+    set((state) => {
+      const layers = state.layers.map((l) =>
+        l.id === id ? { ...l, opacity, visible: opacity > 0 } : l,
+      );
+      writeTwinSettings({ layers: layersForStorage(layers) });
+      return { layers };
+    }),
 
   applyAnatomyPreset: (preset) =>
     set((state) => {
       const map = getLayerPreset(preset);
-      return {
-        anatomyPreset: preset,
-        layers: state.layers.map((l) => ({ ...l, visible: map[l.id].visible, opacity: map[l.id].opacity })),
-      };
+      const layers = state.layers.map((l) => ({
+        ...l,
+        visible: map[l.id].visible,
+        opacity: map[l.id].opacity,
+      }));
+      writeTwinSettings({ anatomyPreset: preset, layers: layersForStorage(layers) });
+      return { anatomyPreset: preset, layers };
     }),
 
   setEvidenceTimelineYear: (evidenceTimelineYear) => set({ evidenceTimelineYear }),
