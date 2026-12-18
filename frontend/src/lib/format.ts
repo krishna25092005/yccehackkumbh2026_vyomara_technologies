@@ -1,40 +1,51 @@
-export function initials(name?: string | null): string {
-  const clean = (name || 'Researcher').trim();
-  const parts = clean.split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return 'PS';
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
-}
+export const DEFAULT_TZ = 'Asia/Kolkata';
 
-export function pct(val: number, digits = 1): string {
-  return `${(val * 100).toFixed(digits)}%`;
-}
+const inr = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2 });
+export const money = (paise: number | null | undefined) => inr.format((Number(paise) || 0) / 100);
+export const toPaise = (rupees: number | string) => Math.round(Number(rupees || 0) * 100);
 
-export function num(val: number | null | undefined, digits = 3): string {
-  if (val == null || Number.isNaN(val)) return '—';
-  return val.toFixed(digits);
-}
-
-export function shortDate(iso?: string | null): string {
+export function fmtDate(iso?: string | null, tz = DEFAULT_TZ) {
   if (!iso) return '—';
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return iso;
-  return d.toLocaleString(undefined, {
-    month: 'short',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
+  const d = iso.length === 10 ? new Date(`${iso}T00:00:00`) : new Date(iso);
+  return new Intl.DateTimeFormat('en-IN', { day: '2-digit', month: 'short', year: 'numeric', timeZone: iso.length === 10 ? undefined : tz }).format(d);
 }
 
-export function pathogenLabel(key: string): string {
-  const map: Record<string, string> = {
-    sars_cov_2_spike: 'SARS-CoV-2 Spike',
-    influenza: 'Influenza A (H1N1 HA)',
-    nipah: 'Nipah Virus (G)',
-    lassa: 'Lassa Virus (GPC)',
-    bacterial_amr: 'Bacterial AMR (NDARO)',
-    unmatched: 'Unmatched',
-  };
-  return map[key] || key;
+export function fmtTime(iso?: string | null, tz = DEFAULT_TZ) {
+  if (!iso) return '—';
+  return new Intl.DateTimeFormat('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true, timeZone: tz }).format(new Date(iso));
 }
+
+export function fmtDateTime(iso?: string | null, tz = DEFAULT_TZ) {
+  if (!iso) return '—';
+  return `${fmtDate(iso, tz)}, ${fmtTime(iso, tz)}`;
+}
+
+/** YYYY-MM-DD for "today" in a timezone. */
+export function todayISO(tz = DEFAULT_TZ, offsetDays = 0) {
+  const d = new Date(Date.now() + offsetDays * 86400_000);
+  return new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
+}
+
+export function addDays(isoDate: string, days: number) {
+  const d = new Date(`${isoDate}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+
+export function ageFrom(dob?: string | null) {
+  if (!dob) return null;
+  const diff = Date.now() - new Date(dob).getTime();
+  return Math.floor(diff / (365.25 * 86400_000));
+}
+
+export const titleCase = (s?: string | null) => (s ?? '').toLowerCase().replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+
+export const bytes = (n: number) => (n < 1024 * 1024 ? `${Math.round(n / 1024)} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`);
+
+export const initials = (name?: string | null) =>
+  (name ?? '?')
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((p) => p[0]?.toUpperCase())
+    .join('');

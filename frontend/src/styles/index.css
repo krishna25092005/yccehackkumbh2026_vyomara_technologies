@@ -18,13 +18,17 @@
   body {
     @apply min-h-screen bg-surface font-sans text-ink antialiased;
     letter-spacing: -0.005em;
+    /* Safety net: a wide child (long word, chart, table) must never make the whole page scroll sideways. */
     overflow-x: clip;
   }
+  /* Long unbroken values (emails, invoice numbers, URLs) wrap instead of widening the page. */
   p,
   dd,
   li {
     overflow-wrap: anywhere;
   }
+  /* Table cells keep whole words: every table sits in an overflow-x-auto wrapper, so a wide table scrolls
+     sideways inside its card. "anywhere" let columns shrink to one letter ("De/let/io/n") on phones. */
   td,
   td p,
   td li {
@@ -50,6 +54,7 @@
 }
 
 @layer components {
+  /* "• Label •" pill tag used above section headings */
   .eyebrow {
     @apply inline-flex items-center gap-2 rounded-full bg-white px-3 py-1 text-xs font-medium text-ink shadow-soft;
   }
@@ -61,6 +66,9 @@
   .eyebrow-dark {
     @apply bg-white/10 text-white shadow-none ring-1 ring-white/20;
   }
+  .text-muted-split {
+    @apply text-ink/40;
+  }
 }
 
 @layer utilities {
@@ -70,4 +78,33 @@
   .no-scrollbar {
     scrollbar-width: none;
   }
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  body {
+    background: white;
+  }
+}
+
+/* Google Translate (language switcher): keep the widget's own UI hidden and the layout in place. */
+.goog-te-banner-frame,
+iframe.skiptranslate,
+.skiptranslate > iframe,
+#goog-gt-tt,
+.goog-te-balloon-frame,
+.VIpgJd-ZVi9od-ORHb-OEVmcd,
+.VIpgJd-ZVi9od-aZ2wEe-wOHMyf,
+.VIpgJd-yAWNEb-L7lbkb,
+#google_translate_element {
+  display: none !important;
+}
+body {
+  top: 0 !important;
+}
+.goog-text-highlight {
+  background: none !important;
+  box-shadow: none !important;
 }

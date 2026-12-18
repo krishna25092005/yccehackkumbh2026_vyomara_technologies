@@ -1,6 +1,6 @@
 /** @type {import('tailwindcss').Config} */
-// Swasth-inspired Vyomara design system — Sora + Jura typography, royal-blue accent (#345bd6),
-// warm neutral surfaces (#f3f3f3), pill controls, and generously rounded cards.
+// Swasth design system — modern clinic look: Sora type, royal-blue accent (#345BD6),
+// soft grey surfaces, pill buttons and generously rounded cards.
 export default {
   content: ['./index.html', './src/**/*.{ts,tsx}'],
   theme: {
@@ -29,6 +29,7 @@ export default {
           2: '#f4f4f4',
           3: '#e6e6e6',
         },
+        // Neutral greys from the design (replaces Tailwind's cool slate everywhere).
         slate: {
           50: '#f7f7f7',
           100: '#f0f0f0',
@@ -44,7 +45,7 @@ export default {
         },
       },
       fontFamily: {
-        sans: ['Sora', 'Inter', 'system-ui', '-apple-system', 'Segoe UI', 'Roboto', 'sans-serif'],
+        sans: ['Sora', 'Inter', 'system-ui', '-apple-system', 'Segoe UI', 'Roboto', 'Noto Sans', 'Noto Sans Devanagari', 'sans-serif'],
         display: ['Jura', 'Sora', 'sans-serif'],
       },
       borderRadius: {

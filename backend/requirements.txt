@@ -1,0 +1,32 @@
+# PATHOSCOPE Python Backend Dependencies (100% Free / Open Source)
+# On CPU-only Windows laptops, install CPU PyTorch first for smaller download size:
+#   pip install torch --index-url https://download.pytorch.org/whl/cpu
+# Then install this file:
+#   pip install -r backend/requirements.txt
+
+# Web API & Validation
+fastapi>=0.115.0
+uvicorn[standard]>=0.32.0
+pydantic>=2.9.0
+python-multipart>=0.0.12
+httpx>=0.27.2
+
+# Bioinformatics & Sequence Processing
+biopython>=1.84
+
+# Protein Language Model (ESM2 - fair-esm)
+fair-esm>=2.0.0
+torch>=2.2.0
+
+# Scientific Computing, ODE Solver & ML Evaluation
+numpy>=1.26.4,<2.3.0
+pandas>=2.2.0
+pyarrow>=17.0.0
+scipy>=1.13.0
+scikit-learn>=1.5.0
+
+# Embedded Columnar & Transactional Databases (Zero Cost / Zero Setup)
+duckdb>=1.1.0
+
+# Testing
+pytest>=8.3.0

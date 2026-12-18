@@ -1,0 +1,100 @@
+import { useEffect, useMemo } from "react";
+import { useGLTF, useTexture } from "@react-three/drei";
+import { useThree, type ThreeEvent } from "@react-three/fiber";
+import * as THREE from "three";
+import type { OrganId } from "@/types/opas";
+import type { AnatomyLevel } from "./manifest";
+import { makeTissueMaterial, type SkinMaps } from "./tissueMaterial";
+
+interface Props {
+  level: AnatomyLevel;
+  url: string;
+  opacity: number; // 0..1
+  /** Show just this organ's parts and hide the rest of the layer. */
+  onlyOrgan: OrganId | null;
+  onPick?: (organ: OrganId) => void;
+}
+
+// See-through layers are painted from the inside out, so the skin always lies over the muscles.
+const DRAW_ORDER: Record<string, number> = {
+  level7: 0, level6: 1, level5: 2, level4: 3, level2: 4, level3: 5, level1: 6,
+};
+
+/** The skin layer also needs its pore, tone and roughness maps. */
+export function SkinLayer(props: Props) {
+  const [albedo, normal, orm] = useTexture([
+    "/textures/skin_albedo.jpg",
+    "/textures/skin_normal.jpg",
+    "/textures/skin_orm.jpg",
+  ]);
+  const maps = useMemo(() => {
+    for (const t of [albedo, normal, orm]) {
+      t.wrapS = t.wrapT = THREE.RepeatWrapping;
+      t.anisotropy = 8;
+      t.needsUpdate = true;
+    }
+    albedo.colorSpace = THREE.SRGBColorSpace;
+    return { albedo, normal, orm };
+  }, [albedo, normal, orm]);
+  return <AnatomicalLayer {...props} skinMaps={maps} />;
+}
+
+export function AnatomicalLayer({
+  level, url, opacity, onlyOrgan, onPick, skinMaps,
+}: Props & { skinMaps?: SkinMaps }) {
+  const { scene } = useGLTF(url, "/draco/");
+  const invalidate = useThree((s) => s.invalidate);
+
+  // A private copy: the loader shares the original scene between viewers.
+  const { root, parts } = useMemo(() => {
+    const root = scene.clone(true);
+    const compartments = new Map(level.nodes.map((n) => [n.name, n.compartment]));
+    const parts: { mesh: THREE.Mesh; material: THREE.MeshPhysicalMaterial; organ: OrganId | null }[] = [];
+    root.traverse((child) => {
+      const mesh = child as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      let node: THREE.Object3D | null = mesh;
+      while (node && !compartments.has(node.name)) node = node.parent;
+      const organ = node ? (compartments.get(node.name) ?? null) : null;
+      const material = makeTissueMaterial(mesh.material as THREE.Material, skinMaps);
+      mesh.material = material;
+      mesh.renderOrder = DRAW_ORDER[level.id] ?? 0;
+      mesh.userData.organ = organ;
+      if (!organ) mesh.raycast = () => {}; // skin, bones, muscles and vessels never block picking
+      parts.push({ mesh, material, organ });
+    });
+    return { root, parts };
+  }, [scene, level, skinMaps]);
+
+  useEffect(() => () => parts.forEach((p) => p.material.dispose()), [parts]);
+
+  useEffect(() => {
+    for (const { mesh, material, organ } of parts) {
+      mesh.visible = !onlyOrgan || organ === onlyOrgan;
+      const transparent = opacity < 0.995;
+      if (material.transparent !== transparent) material.needsUpdate = true;
+      material.transparent = transparent;
+      material.opacity = opacity;
+      material.depthWrite = opacity > 0.5;
+      if (material.userData.ghost) {
+        material.userData.ghost.value = THREE.MathUtils.clamp((0.7 - opacity) / 0.4, 0, 1);
+      }
+    }
+    invalidate();
+  }, [parts, opacity, onlyOrgan, invalidate]);
+
+  return (
+    <primitive
+      object={root}
+      onClick={
+        onPick &&
+        ((e: ThreeEvent<MouseEvent>) => {
+          const organ = e.object.userData.organ as OrganId | null;
+          if (!organ || e.delta > 5) return; // ignore the end of a rotate drag
+          e.stopPropagation();
+          onPick(organ);
+        })
+      }
+    />
+  );
+}

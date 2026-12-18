@@ -1,0 +1,394 @@
+import { create } from 'zustand';
+import type {
+  AnatomicalLayerState,
+  LevelId,
+  MutationAnalysis,
+  OdeSummaryMetrics,
+  OdeTimePoint,
+  OrganId,
+  PathogenMode,
+} from '@/types/opas';
+import {
+  getLayerPreset,
+  INITIAL_ANATOMICAL_LAYERS,
+  INITIAL_MUTATIONS,
+  SAMPLE_BLIND_FASTA,
+} from '@/lib/referenceData';
+import { parseAndAnalyzeFasta } from '@/lib/fastaParser';
+import {
+  fetchBackendHealth,
+  postAnalyzeFastaFile,
+  postAnalyzeFastaText,
+  postAnalyzeSampleBlindFasta,
+  postRunBackendSimulation,
+  type BackendFastaJobResponse,
+  type BackendSimulationResponse,
+} from '@/lib/api';
+
+function mapBackendSimToSeries(res: BackendSimulationResponse): {
+  series: OdeTimePoint[];
+  summary: OdeSummaryMetrics;
+} {
+  const sim = res.simulation;
+  const hours = sim.time_hours || [];
+  const step = Math.max(1, Math.floor(hours.length / 40));
+  const series: OdeTimePoint[] = [];
+
+  for (let i = 0; i < hours.length; i += step) {
+    series.push({
+      hour: Math.round(hours[i]),
+      nasal: Number((sim.organs.nasal?.pathogen_load[i] ?? 0).toFixed(3)),
+      lung: Number((sim.organs.lung?.pathogen_load[i] ?? 0).toFixed(3)),
+      gut: Number((sim.organs.gut?.pathogen_load[i] ?? 0).toFixed(3)),
+      cns: Number((sim.organs.cns?.pathogen_load[i] ?? 0).toFixed(3)),
+      liver: Number((sim.organs.liver?.pathogen_load[i] ?? 0).toFixed(3)),
+      antibody: Number((sim.immune_pressure?.[i] ?? 0).toFixed(3)),
+    });
+  }
+
+  const m = sim.organ_metrics || {};
+  return {
+    series,
+    summary: {
+      peaks: {
+        nasal: m.nasal?.peak_load ?? 0,
+        lung: m.lung?.peak_load ?? 0,
+        gut: m.gut?.peak_load ?? 0,
+        cns: m.cns?.peak_load ?? 0,
+        liver: m.liver?.peak_load ?? 0,
+      },
+      aucs: {
+        nasal: m.nasal?.auc ?? 0,
+        lung: m.lung?.auc ?? 0,
+        gut: m.gut?.auc ?? 0,
+        cns: m.cns?.auc ?? 0,
+        liver: m.liver?.auc ?? 0,
+      },
+      timeToPeakHours: {
+        nasal: Math.round(m.nasal?.time_to_peak_hours ?? 0),
+        lung: Math.round(m.lung?.time_to_peak_hours ?? 0),
+        gut: Math.round(m.gut?.time_to_peak_hours ?? 0),
+        cns: Math.round(m.cns?.time_to_peak_hours ?? 0),
+        liver: Math.round(m.liver?.time_to_peak_hours ?? 0),
+      },
+    },
+  };
+}
+
+function mapBackendJobToMutations(job: BackendFastaJobResponse): MutationAnalysis[] {
+  const out: MutationAnalysis[] = [];
+  for (const seq of job.sequences || []) {
+    const tier =
+      seq.classification === 'threat'
+        ? 'THREAT'
+        : seq.classification === 'neutral_decoy'
+          ? 'DECOY'
+          : 'UNCERTAIN';
+
+    if (seq.mutations && seq.mutations.length > 0) {
+      for (const m of seq.mutations) {
+        out.push({
+          id: `${seq.record_id}-${m.mutation}`,
+          sequenceId: seq.record_id,
+          mutationCode: m.mutation,
+          position: m.site,
+          wtResidue: m.wt_aa,
+          mutResidue: m.mut_aa,
+          isSynonymous: m.wt_aa === m.mut_aa,
+          escapeProbability: Number((m.escape_score ?? seq.aggregate_escape_risk).toFixed(2)),
+          viabilityScore: Number((m.viability_score ?? seq.viability_score).toFixed(2)),
+          compositeRisk: Number(((m.escape_score ?? seq.aggregate_escape_risk) * seq.viability_score).toFixed(2)),
+          affinityShift: Number((seq.receptor_affinity_multiplier ?? 1.0).toFixed(2)),
+          tier,
+          uncertainty: tier === 'UNCERTAIN' ? 0.13 : 0.04,
+          primaryOrgan: seq.receptor_affinity_multiplier > 1.25 ? 'lung' : 'nasal',
+          rationale: {
+            fitnessComponent: seq.viability_score,
+            accessibilityComponent: seq.aggregate_escape_risk,
+            dissimilarityComponent: seq.neutralization_escape_factor,
+            interfaceProximity: Math.min(1, seq.receptor_affinity_multiplier / 2),
+          },
+          provenance: seq.rationale?.[0] || `FastAPI ESM-2 (${seq.pathogen_match})`,
+        });
+      }
+    } else {
+      out.push({
+        id: `${seq.record_id}-summary`,
+        sequenceId: seq.record_id,
+        mutationCode: seq.classification === 'neutral_decoy' ? 'Neutral / Synonymous' : seq.risk_category,
+        position: 331,
+        wtResidue: 'W',
+        mutResidue: 'T',
+        isSynonymous: seq.classification === 'neutral_decoy',
+        escapeProbability: Number(seq.aggregate_escape_risk.toFixed(2)),
+        viabilityScore: Number(seq.viability_score.toFixed(2)),
+        compositeRisk: Number((seq.aggregate_escape_risk * seq.viability_score).toFixed(2)),
+        affinityShift: Number((seq.receptor_affinity_multiplier ?? 1.0).toFixed(2)),
+        tier,
+        uncertainty: 0.03,
+        primaryOrgan: 'nasal',
+        rationale: {
+          fitnessComponent: seq.viability_score,
+          accessibilityComponent: seq.aggregate_escape_risk,
+          dissimilarityComponent: seq.neutralization_escape_factor,
+          interfaceProximity: 0.25,
+        },
+        provenance: seq.rationale?.[0] || `FastAPI (${seq.pathogen_match})`,
+      });
+    }
+  }
+  return out;
+}
+
+interface OpasState {
+  backendOnline: boolean;
+  backendLabel: string;
+  isAnalyzing: boolean;
+  lastJobId: string | null;
+
+  pathogenMode: PathogenMode;
+  cutoffDate: string;
+  rawFasta: string;
+  fastaError: string | null;
+  mutations: MutationAnalysis[];
+  selectedMutationId: string;
+
+  layers: AnatomicalLayerState[];
+  selectedOrgan: OrganId;
+  organOnly: boolean;
+  organInBody: boolean;
+  anatomyPreset: 'clinical_focus' | 'skin_surface' | 'full_peel' | 'neuro_respiratory';
+  evidenceTimelineYear: string;
+
+  affinityMult: number;
+  neutralization: number;
+  abTiter: number;
+  spilloverMult: number;
+  scrubHour: number;
+  backendOde: { series: OdeTimePoint[]; summary: OdeSummaryMetrics } | null;
+
+  checkBackendHealth: () => Promise<void>;
+  setPathogenMode: (mode: PathogenMode) => void;
+  setSelectedOrgan: (organ: OrganId) => void;
+  isolateOrgan: (organ: OrganId) => void;
+  showWholeBody: () => void;
+  setOrganInBody: (inBody: boolean) => void;
+  setSelectedMutationId: (id: string) => void;
+  toggleLayerVisible: (id: LevelId) => void;
+  setLayerOpacity: (id: LevelId, opacity: number) => void;
+  applyAnatomyPreset: (preset: 'clinical_focus' | 'skin_surface' | 'full_peel' | 'neuro_respiratory') => void;
+  setEvidenceTimelineYear: (year: string) => void;
+  setOdeParam: (key: 'affinityMult' | 'neutralization' | 'abTiter' | 'spilloverMult' | 'scrubHour', value: number) => void;
+  syncBackendOde: () => Promise<void>;
+  analyzeFastaText: (text: string) => Promise<void>;
+  analyzeFastaFileUpload: (file: File) => Promise<void>;
+  runSampleStageTest: () => Promise<void>;
+  resetSampleFasta: () => void;
+}
+
+let odeTimer: number | undefined;
+
+export const useOpasStore = create<OpasState>((set, get) => ({
+  backendOnline: false,
+  backendLabel: 'Local Engine',
+  isAnalyzing: false,
+  lastJobId: null,
+
+  pathogenMode: 'viral',
+  cutoffDate: '2021-10-31',
+  rawFasta: SAMPLE_BLIND_FASTA,
+  fastaError: null,
+  mutations: INITIAL_MUTATIONS,
+  selectedMutationId: INITIAL_MUTATIONS[0].id,
+
+  layers: INITIAL_ANATOMICAL_LAYERS,
+  selectedOrgan: 'lung',
+  organOnly: false,
+  organInBody: false,
+  anatomyPreset: 'clinical_focus',
+  evidenceTimelineYear: '2021-10 (Pre-Omicron Cutoff)',
+
+  affinityMult: 1.35,
+  neutralization: 1.0,
+  abTiter: 0.25,
+  spilloverMult: 1.0,
+  scrubHour: 72,
+  backendOde: null,
+
+  checkBackendHealth: async () => {
+    try {
+      const h = await fetchBackendHealth();
+      set({
+        backendOnline: h.status === 'ok',
+        backendLabel: `FastAPI Connected (${h.db_backend})`,
+        cutoffDate: h.temporal_cutoff_date || '2021-10-31',
+      });
+    } catch {
+      set({ backendOnline: false, backendLabel: 'Local Fallback Mode' });
+    }
+  },
+
+  setPathogenMode: (pathogenMode) => set({ pathogenMode }),
+  setSelectedOrgan: (selectedOrgan) => set({ selectedOrgan }),
+  isolateOrgan: (selectedOrgan) => set({ selectedOrgan, organOnly: true }),
+  showWholeBody: () => set({ organOnly: false }),
+  setOrganInBody: (organInBody) => set({ organInBody }),
+  setSelectedMutationId: (selectedMutationId) => {
+    set((state) => {
+      const mut = state.mutations.find((m) => m.id === selectedMutationId);
+      return {
+        selectedMutationId,
+        selectedOrgan: mut ? mut.primaryOrgan : state.selectedOrgan,
+        affinityMult: mut ? mut.affinityShift : state.affinityMult,
+      };
+    });
+    void get().syncBackendOde();
+  },
+
+  toggleLayerVisible: (id) =>
+    set((state) => ({
+      layers: state.layers.map((l) => (l.id === id ? { ...l, visible: !l.visible } : l)),
+    })),
+
+  setLayerOpacity: (id, opacity) =>
+    set((state) => ({
+      layers: state.layers.map((l) => (l.id === id ? { ...l, opacity, visible: opacity > 0 } : l)),
+    })),
+
+  applyAnatomyPreset: (preset) =>
+    set((state) => {
+      const map = getLayerPreset(preset);
+      return {
+        anatomyPreset: preset,
+        layers: state.layers.map((l) => ({ ...l, visible: map[l.id].visible, opacity: map[l.id].opacity })),
+      };
+    }),
+
+  setEvidenceTimelineYear: (evidenceTimelineYear) => set({ evidenceTimelineYear }),
+
+  setOdeParam: (key, value) => {
+    set({ [key]: value } as Partial<OpasState>);
+    if (key !== 'scrubHour') {
+      window.clearTimeout(odeTimer);
+      odeTimer = window.setTimeout(() => {
+        void get().syncBackendOde();
+      }, 150);
+    }
+  },
+
+  syncBackendOde: async () => {
+    const state = get();
+    if (!state.backendOnline) return;
+    const mut = state.mutations.find((m) => m.id === state.selectedMutationId) ?? state.mutations[0];
+    try {
+      const res = await postRunBackendSimulation({
+        pathogen_profile: state.pathogenMode === 'bacterial_amr' ? 'bacterial_amr' : 'sars_cov_2_spike',
+        receptor_affinity: state.affinityMult,
+        neutralization_rate: Math.max(0.05, state.neutralization * 0.35),
+        antibody_escape: mut ? mut.escapeProbability * 0.85 : 0.25,
+        viability_factor: mut ? mut.viabilityScore : 0.9,
+        systemic_transfer_scale: state.spilloverMult,
+        horizon_hours: 240,
+      });
+      set({ backendOde: mapBackendSimToSeries(res) });
+    } catch {
+      // keep local RK4 engine seamlessly
+    }
+  },
+
+  analyzeFastaText: async (text) => {
+    set({ isAnalyzing: true, rawFasta: text, fastaError: null });
+    try {
+      const job = await postAnalyzeFastaText({
+        filename: 'opas_input.fasta',
+        fasta_content: text,
+        neutralization_rate: Math.max(0.05, get().neutralization * 0.35),
+        horizon_hours: 240,
+      });
+      const mapped = mapBackendJobToMutations(job);
+      const lead = mapped[0];
+      set({
+        backendOnline: true,
+        isAnalyzing: false,
+        lastJobId: job.job_id,
+        mutations: mapped.length ? mapped : INITIAL_MUTATIONS,
+        selectedMutationId: lead ? lead.id : '',
+        selectedOrgan: lead ? lead.primaryOrgan : 'nasal',
+        affinityMult: lead ? lead.affinityShift : 1.0,
+        backendOde: job.live_organ_simulation ? mapBackendSimToSeries(job.live_organ_simulation) : null,
+      });
+      return;
+    } catch {
+      // Fallback to client-side Biopython-compatible parser when backend is offline
+      const parsed = parseAndAnalyzeFasta(text);
+      if (!parsed.valid) {
+        set({ isAnalyzing: false, fastaError: parsed.errorMessage ?? 'Invalid FASTA format.' });
+        return;
+      }
+      const nextMut = parsed.mutations[0];
+      set({
+        isAnalyzing: false,
+        fastaError: null,
+        mutations: parsed.mutations,
+        selectedMutationId: nextMut ? nextMut.id : '',
+        selectedOrgan: nextMut ? nextMut.primaryOrgan : 'nasal',
+        affinityMult: nextMut ? nextMut.affinityShift : 1.0,
+        backendOde: null,
+      });
+    }
+  },
+
+  analyzeFastaFileUpload: async (file) => {
+    const text = await file.text();
+    set({ isAnalyzing: true, rawFasta: text, fastaError: null });
+    try {
+      const job = await postAnalyzeFastaFile(file, Math.max(0.05, get().neutralization * 0.35), 240);
+      const mapped = mapBackendJobToMutations(job);
+      const lead = mapped[0];
+      set({
+        backendOnline: true,
+        isAnalyzing: false,
+        lastJobId: job.job_id,
+        mutations: mapped.length ? mapped : INITIAL_MUTATIONS,
+        selectedMutationId: lead ? lead.id : '',
+        selectedOrgan: lead ? lead.primaryOrgan : 'nasal',
+        affinityMult: lead ? lead.affinityShift : 1.0,
+        backendOde: job.live_organ_simulation ? mapBackendSimToSeries(job.live_organ_simulation) : null,
+      });
+    } catch {
+      await get().analyzeFastaText(text);
+    }
+  },
+
+  runSampleStageTest: async () => {
+    set({ isAnalyzing: true, fastaError: null });
+    try {
+      const job = await postAnalyzeSampleBlindFasta(Math.max(0.05, get().neutralization * 0.35));
+      const mapped = mapBackendJobToMutations(job);
+      const lead = mapped[0];
+      set({
+        backendOnline: true,
+        isAnalyzing: false,
+        lastJobId: job.job_id,
+        mutations: mapped.length ? mapped : INITIAL_MUTATIONS,
+        selectedMutationId: lead ? lead.id : '',
+        selectedOrgan: lead ? lead.primaryOrgan : 'nasal',
+        affinityMult: lead ? lead.affinityShift : 1.0,
+        backendOde: job.live_organ_simulation ? mapBackendSimToSeries(job.live_organ_simulation) : null,
+      });
+    } catch {
+      await get().analyzeFastaText(SAMPLE_BLIND_FASTA);
+    }
+  },
+
+  resetSampleFasta: () =>
+    set({
+      rawFasta: SAMPLE_BLIND_FASTA,
+      fastaError: null,
+      mutations: INITIAL_MUTATIONS,
+      selectedMutationId: INITIAL_MUTATIONS[0].id,
+      selectedOrgan: INITIAL_MUTATIONS[0].primaryOrgan,
+      affinityMult: INITIAL_MUTATIONS[0].affinityShift,
+      backendOde: null,
+    }),
+}));
