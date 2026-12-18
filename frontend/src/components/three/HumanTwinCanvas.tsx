@@ -47,15 +47,6 @@ const chip = "rounded-full px-3 py-1.5 text-xs font-medium transition-colors";
 const on = `${chip} bg-ink-black text-white`;
 const off = `${chip} bg-white text-ink-soft hover:text-ink`;
 
-// Organ shortcuts aligned to each anatomical region's vertical height with leader pointers.
-const CALLOUTS: { organ: OrganId; note: string; side: "left" | "right"; place: string }[] = [
-  { organ: "nasal", note: "Upper airway", side: "left", place: "left-3 sm:left-6 top-[16%]" },
-  { organ: "lung", note: "Lower airway", side: "left", place: "left-3 sm:left-6 top-[29%]" },
-  { organ: "liver", note: "Hepatobiliary", side: "left", place: "left-3 sm:left-6 top-[40%]" },
-  { organ: "cns", note: "Central nervous", side: "right", place: "right-3 sm:right-6 top-[14%]" },
-  { organ: "gut", note: "Gastrointestinal", side: "right", place: "right-3 sm:right-6 top-[44%]" },
-];
-
 const PREVIEW: Partial<Record<LevelId, number>> = {
   level1: 0.2, level2: 0.3, level4: 0.95, level5: 0.95, level6: 0.95, level7: 0.6,
 };
@@ -66,7 +57,7 @@ export interface HumanTwinProps {
   mode?: "full" | "preview" | "organ";
   /** The organ to show when `mode` is "organ". */
   organ?: OrganId;
-  /** Put the organ buttons around the body when there is room. */
+  /** Kept for compatibility; floating callout boxes are disabled. */
   callouts?: boolean;
   /** Frame head down to shoulders (Hero showcase). */
   bust?: boolean;
@@ -74,7 +65,7 @@ export interface HumanTwinProps {
   scrollRotate?: boolean;
 }
 
-export default function HumanTwinCanvas({ mode = "full", organ: fixedOrgan, callouts = false, bust = false, scrollRotate = false }: HumanTwinProps) {
+export default function HumanTwinCanvas({ mode = "full", organ: fixedOrgan, bust = false, scrollRotate = false }: HumanTwinProps) {
   const full = mode === "full";
   const layers = useOpasStore((s) => s.layers);
   const selectedOrgan = useOpasStore((s) => s.selectedOrgan);
@@ -88,25 +79,18 @@ export default function HumanTwinCanvas({ mode = "full", organ: fixedOrgan, call
   const [spin, setSpin] = useState(false);
   const rig = useRef<RigApi | null>(null);
   const box = useRef<HTMLDivElement>(null);
-  const [wide, setWide] = useState(false);
   const [onScreen, setOnScreen] = useState(false);
 
   useEffect(() => {
     const el = box.current;
     if (!el) return;
-    const resize = new ResizeObserver(() => setWide(el.clientWidth >= 480));
-    resize.observe(el);
     const view = new IntersectionObserver(([entry]) => setOnScreen(entry.isIntersecting));
     view.observe(el);
-    return () => {
-      resize.disconnect();
-      view.disconnect();
-    };
+    return () => view.disconnect();
   }, []);
 
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const turning = full ? spin : onScreen && !reducedMotion; // the preview rests while scrolled away
-  const labels = callouts && wide;
 
   const organ = mode === "organ" ? (fixedOrgan ?? null) : full && organOnly ? selectedOrgan : null;
   const organName = ORGAN_PROFILES.find((o) => o.id === selectedOrgan)?.name;
@@ -133,7 +117,7 @@ export default function HumanTwinCanvas({ mode = "full", organ: fixedOrgan, call
       >
         <StudioLight />
         <CameraRig
-          sideInset={labels ? 92 : 0}
+          sideInset={0}
           organ={organ}
           inBody={inBody}
           bust={bust}
@@ -179,7 +163,7 @@ export default function HumanTwinCanvas({ mode = "full", organ: fixedOrgan, call
                 key={o.id}
                 type="button"
                 aria-pressed={organ === o.id}
-                className={`${organ === o.id ? on : off} ${labels ? "hidden" : ""}`}
+                className={organ === o.id ? on : off}
                 onClick={() => isolateOrgan(o.id)}
               >
                 {o.name}
@@ -197,38 +181,6 @@ export default function HumanTwinCanvas({ mode = "full", organ: fixedOrgan, call
               </label>
             )}
           </div>
-
-          {labels &&
-            !organ &&
-            CALLOUTS.map(({ organ: id, note, side, place }) => (
-              <button
-                key={id}
-                type="button"
-                aria-pressed={organ === id}
-                onClick={() => isolateOrgan(id)}
-                className={`group absolute w-[7.25rem] rounded-2xl px-3 py-2 text-left text-[11px] shadow-soft transition-colors ${place} ${
-                  organ === id ? "bg-ink-black text-white" : "bg-white/95 text-ink-soft hover:bg-surface-2"
-                }`}
-              >
-                <span className={`block whitespace-nowrap text-xs font-semibold ${organ === id ? "" : "text-ink"}`}>
-                  {ORGAN_PROFILES.find((o) => o.id === id)?.name}
-                </span>
-                <span className="block whitespace-nowrap">{note}</span>
-                {/* Subtle pointer line connecting the label toward the anatomical region */}
-                <span
-                  aria-hidden="true"
-                  className={`pointer-events-none absolute top-1/2 hidden h-px w-8 -translate-y-1/2 bg-brand-600/45 sm:block ${
-                    side === "left" ? "left-full" : "right-full"
-                  }`}
-                >
-                  <span
-                    className={`absolute top-1/2 h-1.5 w-1.5 -translate-y-1/2 rounded-full bg-brand-600 ${
-                      side === "left" ? "right-0" : "left-0"
-                    }`}
-                  />
-                </span>
-              </button>
-            ))}
 
           <div className="pointer-events-none absolute inset-x-3 bottom-3 flex flex-col items-center gap-2">
             <p aria-live="polite" className="text-center text-xs text-ink-soft">

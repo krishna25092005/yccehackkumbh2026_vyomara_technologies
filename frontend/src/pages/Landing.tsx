@@ -937,6 +937,7 @@ function Footer() {
             <li><Link to="/app/organ-explorer" className="hover:underline">Organ Explorer</Link></li>
             <li><Link to="/app/simulation-lab" className="hover:underline">ODE Simulation</Link></li>
             <li><Link to="/app/evaluation" className="hover:underline">Temporal Audit</Link></li>
+            <li><Link to="/app/references" className="hover:underline">References</Link></li>
           </ul>
         </div>
       </div>

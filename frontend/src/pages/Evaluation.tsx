@@ -1,33 +1,71 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Download, Printer } from 'lucide-react';
 import { Bar, BarChart, CartesianGrid, Legend, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { Button, Card, PageHeader } from '@/components/ui';
-import { fetchBackendEvaluationMetrics, getBackendEvalReportDownloadUrl, getBackendEvalReportUrl } from '@/lib/api';
+import {
+  fetchBackendEvaluationMetrics,
+  getBackendEvalReportDownloadUrl,
+  getBackendEvalReportUrl,
+  type BackendEvaluationMetrics,
+} from '@/lib/api';
 import { solveCoupledOrganOde } from '@/lib/odeEngine';
 import { CONSERVED_VULNERABILITIES, TEMPORAL_BENCHMARKS } from '@/lib/referenceData';
 import { useOpasStore } from '@/store/useOpasStore';
 
 export default function Evaluation() {
-  const { cutoffDate, mutations, backendOnline } = useOpasStore();
-  const [liveAurocNote, setLiveAurocNote] = useState<string | null>(null);
+  const { cutoffDate, mutations, backendOnline, backendTargets } = useOpasStore();
+  const [metrics, setMetrics] = useState<BackendEvaluationMetrics | null>(null);
 
   useEffect(() => {
     if (!backendOnline) return;
     fetchBackendEvaluationMetrics()
-      .then((m) => {
-        if (m.temporal_cutoff_date) {
-          setLiveAurocNote(`Live FastAPI metrics synced (cutoff ${m.temporal_cutoff_date})`);
-        }
-      })
+      .then(setMetrics)
       .catch(() => undefined);
   }, [backendOnline]);
 
-  const chartData = TEMPORAL_BENCHMARKS.map((b) => ({
-    name: b.modelName.replace('OPaS (ESM-2 + Structural + Chem)', 'OPaS'),
-    AUROC: b.auroc,
-    'PR-AUC': b.prAuc,
-    'Recall@10%': b.recallAt10,
-  }));
+  // Chart the scores the trained model actually earned. The bundled table is
+  // illustrative and only stands in when the backend has not answered, so the
+  // "live" note below is claimed only when these really are the live figures.
+  const liveChartData = useMemo(() => {
+    const voc = metrics?.benchmarks?.temporal_future_voc_holdout;
+    const dms = metrics?.benchmarks?.post_cutoff_dms_escape_holdout;
+    if (!voc?.auroc || !dms?.auroc) return null;
+
+    const baseline = voc.random_baseline;
+    return [
+      {
+        name: 'Random',
+        AUROC: baseline?.auroc_mean ?? 0.5,
+        'PR-AUC': baseline?.auprc_baseline ?? 0,
+        'Recall@Top15%': baseline?.recall_at_top_15pct ?? 0.15,
+      },
+      {
+        name: 'VOC holdout',
+        AUROC: voc.auroc,
+        'PR-AUC': voc.auprc ?? 0,
+        'Recall@Top15%': voc.recall_at_top_15pct ?? 0,
+      },
+      {
+        name: 'DMS holdout',
+        AUROC: dms.auroc,
+        'PR-AUC': dms.auprc ?? 0,
+        'Recall@Top15%': dms.recall_at_top_15pct ?? 0,
+      },
+    ];
+  }, [metrics]);
+
+  const liveAurocNote = liveChartData
+    ? `Live FastAPI metrics synced (cutoff ${metrics?.temporal_cutoff_date ?? cutoffDate})`
+    : null;
+
+  const chartData =
+    liveChartData ??
+    TEMPORAL_BENCHMARKS.map((b) => ({
+      name: b.modelName.replace('OPaS (ESM-2 + Structural + Chem)', 'OPaS'),
+      AUROC: b.auroc,
+      'PR-AUC': b.prAuc,
+      'Recall@Top15%': b.recallAt10,
+    }));
 
   function downloadEvalReport() {
     if (backendOnline) {
@@ -44,7 +82,7 @@ Generated: ${new Date().toISOString()}
 Temporal Cutoff: ${cutoffDate} (Zero Post-Cutoff Leakage Enforced)
 
 ## 1. Temporal Holdout Accuracy vs Random Baseline
-| Model | AUROC | PR-AUC | Recall@10% | Recall@20% |
+| Model | AUROC | PR-AUC | Recall@Top15% | Recall@20% |
 | --- | :---: | :---: | :---: | :---: |
 ${TEMPORAL_BENCHMARKS.map((b) => `| ${b.modelName} | ${b.auroc.toFixed(2)} | ${b.prAuc.toFixed(2)} | ${b.recallAt10.toFixed(2)} | ${b.recallAt20.toFixed(2)} |`).join('\n')}
 
@@ -116,14 +154,60 @@ ${CONSERVED_VULNERABILITIES.map((v) => `- #${v.rank} ${v.siteLabel} (${v.residue
                 <ReferenceLine y={0.5} stroke="#dc2626" strokeDasharray="4 4" />
                 <Bar dataKey="AUROC" fill="#345bd6" radius={[4, 4, 0, 0]} isAnimationActive={false} />
                 <Bar dataKey="PR-AUC" fill="#0b0b0c" radius={[4, 4, 0, 0]} isAnimationActive={false} />
-                <Bar dataKey="Recall@10%" fill="#059669" radius={[4, 4, 0, 0]} isAnimationActive={false} />
+                <Bar dataKey="Recall@Top15%" fill="#059669" radius={[4, 4, 0, 0]} isAnimationActive={false} />
               </BarChart>
             </ResponsiveContainer>
           </div>
         </Card>
 
-        <Card title="Conserved Low-Escape Vulnerability Sites" className="lg:col-span-12">
+        <Card
+          title="Conserved Low-Escape Vulnerability Sites"
+          className="lg:col-span-12"
+          actions={
+            <span className="text-[11px] font-semibold uppercase tracking-wide text-ink-soft">
+              {backendTargets ? 'Scored by backend' : 'Bundled reference set'}
+            </span>
+          }
+        >
           <div className="overflow-x-auto">
+            {backendTargets ? (
+              <table className="min-w-full text-sm">
+                <thead className="text-left text-xs uppercase text-slate-500">
+                  <tr>
+                    <th className="py-2">Rank</th>
+                    <th>Domain</th>
+                    <th>Residue Range</th>
+                    <th>Motif</th>
+                    <th>Pre-Cutoff Conservation</th>
+                    <th>Mean Escape Prob</th>
+                    <th>Pre-Cutoff GISAID</th>
+                    <th>Omicron Hits</th>
+                    <th>Mechanism</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {backendTargets.map((t, i) => (
+                    <tr key={`${t.domain}-${t.start_site}`}>
+                      <td className="py-2.5 font-semibold text-ink">#{i + 1}</td>
+                      <td className="font-medium text-ink">{t.domain}</td>
+                      <td className="whitespace-nowrap font-mono text-xs text-ink-soft">
+                        {t.start_site}-{t.end_site}
+                      </td>
+                      <td className="font-mono text-[11px] text-ink-soft">{t.motif_sequence}</td>
+                      <td className="font-semibold text-emerald-700">
+                        {(t.conservation_score * 100).toFixed(1)}%
+                      </td>
+                      <td>{(t.mean_predicted_escape * 100).toFixed(2)}%</td>
+                      <td className="font-mono text-xs text-ink-soft">
+                        {t.pre_cutoff_gisaid_mutations.toLocaleString()}
+                      </td>
+                      <td className="font-mono text-xs text-ink-soft">{t.post_cutoff_omicron_hits}</td>
+                      <td className="max-w-[320px] text-xs text-ink-soft">{t.mechanism_rationale}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            ) : (
             <table className="min-w-full text-sm">
               <thead className="text-left text-xs uppercase text-slate-500">
                 <tr>
@@ -150,6 +234,7 @@ ${CONSERVED_VULNERABILITIES.map((v) => `- #${v.rank} ${v.siteLabel} (${v.residue
                 ))}
               </tbody>
             </table>
+            )}
           </div>
         </Card>
 
