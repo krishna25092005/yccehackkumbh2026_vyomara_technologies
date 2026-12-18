@@ -1,5 +1,5 @@
 import { Suspense, useEffect, type ReactNode } from 'react';
-import { Link, NavLink, Outlet } from 'react-router-dom';
+import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import {
   Activity,
   BarChart3,
@@ -107,6 +107,8 @@ function SignedInBadge() {
 
 export function OpasLayout() {
   const { cutoffDate, mutations, backendOnline, backendLabel, checkBackendHealth } = useOpasStore();
+  // The dashboard has three columns, so it gets more room than the other pages.
+  const wide = useLocation().pathname === '/app';
   const threatCount = mutations.filter((m) => m.tier === 'THREAT').length;
 
   useEffect(() => {
@@ -206,7 +208,7 @@ export function OpasLayout() {
           </nav>
         </header>
 
-        <main className="mx-auto w-full min-w-0 max-w-6xl px-3 pb-10 pt-2 min-[380px]:px-4 sm:px-6 lg:pl-3">
+        <main className={cn('mx-auto w-full min-w-0 px-3 pb-10 pt-2 min-[380px]:px-4 sm:px-6 lg:pl-3', wide ? 'max-w-[1600px]' : 'max-w-6xl')}>
           <Suspense fallback={<PageSkeleton />}>
             <Outlet />
           </Suspense>

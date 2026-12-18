@@ -223,6 +223,8 @@ export const useOpasStore = create<OpasState>((set, get) => ({
         backendLabel: `FastAPI Connected (${h.db_backend})`,
         cutoffDate: h.temporal_cutoff_date || '2021-10-31',
       });
+      // Show the backend's own simulation as soon as it is reachable, not the local fallback.
+      if (h.status === 'ok') void get().syncBackendOde();
     } catch {
       set({ backendOnline: false, backendLabel: 'Local Fallback Mode' });
     }

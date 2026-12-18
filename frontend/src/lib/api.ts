@@ -160,6 +160,7 @@ export async function fetchBackendOrganTropism(
     organs: Array<{
       organ: string;
       tropism_entry_index: number;
+      relative_tropism_share_pct?: number;
       dominant_receptors: string[];
       receptor_breakdown: Array<{ gene_symbol: string; normalized_expression: number; source: string }>;
     }>;
