@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import * as $3DmolNS from '3dmol';
-import { RotateCcw, RotateCw } from 'lucide-react';
+import { RotateCw } from 'lucide-react';
 import type { BackendThreeDmolHeatmap } from '@/lib/api';
 
 const $3Dmol = (($3DmolNS as unknown as { default?: typeof $3DmolNS }).default ??
@@ -116,13 +116,6 @@ export function Protein3DmolViewer({
     };
   }, []);
 
-  function handleReset() {
-    const v = viewerRef.current;
-    if (!v) return;
-    v.zoomTo({ chain: heatmap.target_chain });
-    v.render();
-  }
-
   return (
     <div className="relative min-w-0 overflow-hidden rounded-3xl bg-[#0f1d38] shadow-lift">
       <div
@@ -130,16 +123,13 @@ export function Protein3DmolViewer({
         className={heightClass}
         style={{ position: 'relative', width: '100%' }}
       />
-      <div className="pointer-events-none absolute left-3.5 top-3.5 flex flex-wrap gap-1.5">
-        <span className="rounded-full bg-white/15 px-3 py-1 text-[11px] font-semibold text-white backdrop-blur-md">
-          PDB {heatmap.pdb_id} · Chain {heatmap.target_chain} ({heatmap.residue_count} residues)
-        </span>
-        {dockedLigandSdf && (
+      {dockedLigandSdf && (
+        <div className="pointer-events-none absolute left-3.5 top-3.5 flex flex-wrap gap-1.5">
           <span className="rounded-full bg-emerald-500/25 px-3 py-1 text-[11px] font-semibold text-emerald-200 backdrop-blur-md">
             DiffDock Ligand Pose Overlaid
           </span>
-        )}
-      </div>
+        </div>
+      )}
       <div className="absolute bottom-3 right-3.5 flex gap-1.5">
         <button
           type="button"
@@ -148,14 +138,6 @@ export function Protein3DmolViewer({
         >
           <RotateCw className="h-3 w-3" />
           {spinning ? 'Pause' : 'Spin'}
-        </button>
-        <button
-          type="button"
-          onClick={handleReset}
-          className="inline-flex items-center gap-1 rounded-full bg-white/15 px-2.5 py-1 text-[11px] font-medium text-white backdrop-blur-md hover:bg-white/25"
-        >
-          <RotateCcw className="h-3 w-3" />
-          Reset
         </button>
       </div>
     </div>

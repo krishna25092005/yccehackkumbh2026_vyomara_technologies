@@ -51,19 +51,6 @@ function formatNumber(val: number | null | undefined, digits = 2): string {
   return Number.isInteger(val) ? String(val) : val.toFixed(digits);
 }
 
-function lipinskiSummary(c: BackendCompoundRecord): { label: string; ok: boolean } {
-  let violations = 0;
-  if (c.molecular_weight != null && c.molecular_weight > 500) violations++;
-  if (c.xlogp != null && c.xlogp > 5) violations++;
-  if (c.hbond_donors != null && c.hbond_donors > 5) violations++;
-  if (c.hbond_acceptors != null && c.hbond_acceptors > 10) violations++;
-  if (violations === 0) return { label: 'Lipinski Ro5: Pass (0 violations)', ok: true };
-  return {
-    label: `Lipinski Ro5: ${violations} violation${violations > 1 ? 's' : ''}`,
-    ok: violations <= 1,
-  };
-}
-
 function CopyTextRow({ label, value }: { label: string; value: string | null | undefined }) {
   const [copied, setCopied] = useState(false);
   if (!value) return null;
@@ -128,7 +115,6 @@ export default function References() {
 
   // Targets & Data Provenance
   const [targets, setTargets] = useState<BackendTargetRegion[]>([]);
-  const [cocktail, setCocktail] = useState<Record<string, unknown> | null>(null);
   const [dataSources, setDataSources] = useState<BackendDataSource[]>([]);
   const [sourcesLoading, setSourcesLoading] = useState(false);
 
@@ -192,10 +178,7 @@ export default function References() {
     setSourcesLoading(true);
     void Promise.allSettled([
       fetchBackendBioNeMoStatus().then(setBionemo),
-      fetchBackendConservedTargets(6).then((r) => {
-        setTargets(r.target_regions ?? []);
-        setCocktail(r.orthogonal_combinations?.[0] ?? null);
-      }),
+      fetchBackendConservedTargets(6).then((r) => setTargets(r.target_regions ?? [])),
       fetchBackendDataSources().then((r) => setDataSources(r.sources ?? [])),
     ]).finally(() => setSourcesLoading(false));
   }, []);
@@ -271,7 +254,6 @@ export default function References() {
   }
 
   const dockedSdf = dockResult?.poses[selectedPoseIdx]?.ligand_sdf ?? null;
-  const ro5 = compound ? lipinskiSummary(compound) : null;
 
   const groupedSources = dataSources.reduce<Record<string, BackendDataSource[]>>((acc, src) => {
     (acc[src.category] ??= []).push(src);
@@ -433,17 +415,9 @@ export default function References() {
                   <div className="space-y-4 lg:col-span-6">
                     <div className="flex flex-wrap items-start justify-between gap-2">
                       <div>
-                        <div className="flex flex-wrap items-center gap-2">
-                          <h3 className="text-xl font-semibold tracking-tight text-ink">
-                            {compound.name}
-                          </h3>
-                          <Badge tone={compound.conformer_available ? 'green' : 'amber'}>
-                            {compound.conformer_available ? '3D SDF Loaded' : '2D / SMILES Only'}
-                          </Badge>
-                          {ro5 && (
-                            <Badge tone={ro5.ok ? 'teal' : 'amber'}>{ro5.label}</Badge>
-                          )}
-                        </div>
+                        <h3 className="text-xl font-semibold tracking-tight text-ink">
+                          {compound.name}
+                        </h3>
                         {compound.iupac_name && (
                           <p className="mt-1 text-xs leading-relaxed text-ink-soft">
                             <strong className="text-ink">IUPAC:</strong> {compound.iupac_name}
@@ -579,21 +553,6 @@ export default function References() {
                 />
               ) : null}
 
-              {cocktail && (
-                <div className="mt-4 rounded-2xl border border-emerald-200 bg-emerald-50/70 p-3.5 text-xs">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="font-semibold text-emerald-950">
-                      Recommended Orthogonal Cocktail: {String(cocktail.combination_name ?? 'Multi-Domain Pair')}
-                    </span>
-                    <Badge tone="green">
-                      Joint Escape Prob: {String(cocktail.joint_escape_probability ?? '—')}
-                    </Badge>
-                  </div>
-                  {cocktail.therapeutic_strategy ? (
-                    <p className="mt-1 text-emerald-900/80">{String(cocktail.therapeutic_strategy)}</p>
-                  ) : null}
-                </div>
-              )}
             </Card>
 
             <div className="space-y-4 lg:col-span-5">
