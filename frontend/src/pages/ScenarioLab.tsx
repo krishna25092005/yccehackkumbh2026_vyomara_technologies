@@ -106,6 +106,10 @@ export default function ScenarioLab() {
     return m;
   }, [reference]);
 
+  // Comparing the baseline against itself shows nothing, so the page says so up
+  // front instead of letting the run fail on a toast the reader may not catch.
+  const nothingToCompare = drafts.every((d) => activeConditions(d, byId).length === 0);
+
   function setPick(draftId: number, category: string, conditionId: string) {
     setDrafts((prev) =>
       prev.map((d) => (d.id === draftId ? { ...d, picks: { ...d.picks, [category]: conditionId } } : d)),
@@ -158,7 +162,7 @@ export default function ScenarioLab() {
         chartData,
         (result?.scenarios ?? []).map((s, idx) => ({
           key: `s${idx}`,
-          label: s.is_baseline ? `${s.label} (baseline)` : s.label,
+          label: s.is_baseline && !/baseline/i.test(s.label) ? `${s.label} (baseline)` : s.label,
         })),
         {
           xKey: 'hour',
@@ -202,22 +206,40 @@ export default function ScenarioLab() {
         title="Scenario Comparison"
         subtitle="Run one pathogen through different hosts and environments, and see where the course diverges."
         actions={
-          <div className="flex flex-wrap items-center gap-2">
-            <Select
-              value={profile}
-              onChange={(e) => setProfile(e.target.value)}
-              className="w-auto min-w-[14rem]"
-              aria-label="Pathogen"
-            >
-              {reference.pathogens.simulatable.map((p) => (
-                <option key={p.profile} value={p.profile}>
-                  {p.catalog_id ? p.catalog_id.replace(/_/g, ' ') : p.profile.replace(/_/g, ' ')}
-                </option>
-              ))}
-            </Select>
-            <Button onClick={handleRun} loading={running} icon={<Play className="h-4 w-4" />}>
-              Run comparison
-            </Button>
+          <div className="flex flex-col items-start gap-1.5 lg:items-end">
+            <div className="flex flex-wrap items-center gap-2">
+              <Select
+                value={profile}
+                onChange={(e) => setProfile(e.target.value)}
+                className="w-auto min-w-[14rem]"
+                aria-label="Pathogen"
+              >
+                {reference.pathogens.simulatable.map((p) => (
+                  <option key={p.profile} value={p.profile}>
+                    {p.catalog_id ? p.catalog_id.replace(/_/g, ' ') : p.profile.replace(/_/g, ' ')}
+                  </option>
+                ))}
+              </Select>
+              {/* aria-disabled rather than disabled: a disabled button drops out of
+                  the tab order, so a keyboard user would never find it or its reason. */}
+              <Button
+                onClick={handleRun}
+                loading={running}
+                aria-disabled={nothingToCompare || undefined}
+                aria-describedby={nothingToCompare ? 'run-comparison-hint' : undefined}
+                className={nothingToCompare ? 'opacity-60' : undefined}
+                icon={<Play className="h-4 w-4" />}
+              >
+                Run comparison
+              </Button>
+            </div>
+            {nothingToCompare && (
+              // whitespace-normal: PageHeader forces nowrap on its action children.
+              <p id="run-comparison-hint" className="max-w-[26rem] whitespace-normal text-[11px] leading-snug text-ink-soft lg:text-right">
+                Change a condition in either scenario first — both are on the baseline, so there is
+                nothing to compare yet.
+              </p>
+            )}
           </div>
         }
       />
