@@ -30,6 +30,10 @@ class AuthenticatedUser:
     raw_claims: dict[str, Any] = field(default_factory=dict)
 
 
+#: Clock drift tolerated when checking a token's time claims, in seconds.
+LEEWAY_SECONDS = 60
+
+
 @lru_cache(maxsize=4)
 def _get_jwk_client(jwks_url: str) -> jwt.PyJWKClient:
     """Return a cached PyJWKClient that caches signing keys in memory."""
@@ -53,6 +57,11 @@ def verify_supabase_jwt(token: str) -> AuthenticatedUser:
             signing_key.key,
             algorithms=["ES256", "RS256"],
             options={"verify_aud": False},
+            # Tolerate a little clock drift between this host and the auth
+            # provider. Without it a token minted a fraction of a second ago
+            # is rejected as "not yet valid (iat)", which looks to the user
+            # like a wrong password on a perfectly good sign-in.
+            leeway=LEEWAY_SECONDS,
         )
     except jwt.ExpiredSignatureError as exc:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Token has expired.") from exc

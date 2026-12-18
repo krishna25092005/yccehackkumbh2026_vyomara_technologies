@@ -34,3 +34,6 @@ Thumbs.db
 
 # Local codebase index (tooling cache, not source)
 .codebase-memory/
+
+# Throwaway demo credentials, never committed
+TEST_ACCOUNT.local.md
