@@ -39,6 +39,11 @@ export interface BackendFastaJobResponse {
     neutral_decoys: number;
     non_viable: number;
     unmatched: number;
+    /** Measured server time for this run, against the 10 s live-stage gate. */
+    processing_ms?: number;
+    records_per_second?: number;
+    stage_gate_seconds?: number;
+    within_stage_gate?: boolean;
   };
   sequences: BackendSequenceRecord[];
   live_organ_simulation?: BackendSimulationResponse;
@@ -54,6 +59,9 @@ export interface BackendOrganMetric {
 
 export interface BackendSimulationResponse {
   simulation_id?: string;
+  /** Measured solve time, against the 200 ms live-response budget. */
+  solver_ms?: number;
+  solver_budget_ms?: number;
   simulation: {
     dominant_organ: string;
     total_systemic_auc: number;
@@ -78,7 +86,10 @@ export interface BackendRandomBaseline {
   auroc_mean: number;
   auroc_std: number;
   auprc_baseline: number;
+  recall_at_top_10pct?: number;
   recall_at_top_15pct?: number;
+  recall_at_top_20pct?: number;
+  recall_at_top_25pct?: number;
   [key: string]: unknown;
 }
 
@@ -90,7 +101,10 @@ export interface BackendBenchmark {
   auroc?: number;
   auprc?: number;
   recall_at_0_5?: number;
+  recall_at_top_10pct?: number;
   recall_at_top_15pct?: number;
+  recall_at_top_20pct?: number;
+  recall_at_top_25pct?: number;
   random_baseline?: BackendRandomBaseline;
   auroc_gain_over_random?: number;
   recall_gain_over_random?: number;

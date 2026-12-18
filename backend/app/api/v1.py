@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import time
 import uuid
 from dataclasses import asdict
 from typing import Annotated, Any
@@ -103,6 +104,19 @@ def _to_native(obj: Any) -> Any:
     return obj
 
 
+def _stage_timing(started: float | None, record_count: int) -> dict[str, Any]:
+    """How long this request actually took, for the live stage gate."""
+    if started is None:
+        return {}
+    elapsed_ms = (time.perf_counter() - started) * 1000.0
+    return {
+        "processing_ms": round(elapsed_ms, 1),
+        "records_per_second": round(record_count / max(elapsed_ms / 1000.0, 1e-6), 1),
+        "stage_gate_seconds": 10.0,
+        "within_stage_gate": elapsed_ms <= 10_000.0,
+    }
+
+
 def _build_fasta_job_response(
     *,
     filename: str,
@@ -111,6 +125,7 @@ def _build_fasta_job_response(
     neutralization_rate: float = 0.35,
     horizon_hours: float = 168.0,
     user: AuthenticatedUser | None = None,
+    started: float | None = None,
 ) -> dict[str, Any]:
     job_id = str(uuid.uuid4())
     fasta_sha256 = hashlib.sha256(raw_bytes).hexdigest()
@@ -165,6 +180,9 @@ def _build_fasta_job_response(
                 "neutral_decoys": len(decoys),
                 "non_viable": len(non_viable),
                 "unmatched": sum(1 for r in results if r.classification == "unmatched"),
+                # MED-02 HC-3 asks for 50-200 blind sequences inside 10 s on a
+                # local CPU. Measured here so the gate is shown, not claimed.
+                **_stage_timing(started, len(results)),
             },
             "sequences": [asdict(r) for r in results],
             "live_organ_simulation": ode_result,
@@ -240,6 +258,7 @@ async def analyze_fasta_upload(
     user: Annotated[AuthenticatedUser | None, Depends(get_optional_user)] = None,
 ) -> dict[str, Any]:
     """Upload a viral or bacterial FASTA file (including blind mutant mixtures) for full analysis."""
+    started = time.perf_counter()
     raw_bytes = await file.read()
     if not raw_bytes.strip():
         raise HTTPException(status_code=400, detail="Uploaded file is empty.")
@@ -255,6 +274,7 @@ async def analyze_fasta_upload(
         neutralization_rate=neutralization_rate,
         horizon_hours=horizon_hours,
         user=user,
+        started=started,
     )
 
 
@@ -264,6 +284,7 @@ def analyze_fasta_text(
     user: Annotated[AuthenticatedUser | None, Depends(get_optional_user)] = None,
 ) -> dict[str, Any]:
     """Analyze pasted FASTA text directly via JSON."""
+    started = time.perf_counter()
     raw_bytes = req.fasta_content.encode("utf-8")
     try:
         results = analyze_fasta_sequences(raw_bytes)
@@ -277,6 +298,7 @@ def analyze_fasta_text(
         neutralization_rate=req.neutralization_rate,
         horizon_hours=req.horizon_hours,
         user=user,
+        started=started,
     )
 
 
@@ -286,6 +308,7 @@ def analyze_sample_blind_fasta(
     user: Annotated[AuthenticatedUser | None, Depends(get_optional_user)] = None,
 ) -> dict[str, Any]:
     """Run one-click live stage demo on the curated blind mutant + decoy FASTA."""
+    started = time.perf_counter()
     settings = get_settings()
     sample_path = settings.DATA_CURATED_DIR / "sample_blind_test.fasta"
     if not sample_path.exists():
@@ -298,6 +321,7 @@ def analyze_sample_blind_fasta(
         results=results,
         neutralization_rate=neutralization_rate,
         user=user,
+        started=started,
     )
 
 
@@ -378,11 +402,16 @@ def run_ode_simulation(req: SimulationRequest) -> dict[str, Any]:
         initial_nasal_load=req.initial_nasal_load,
         horizon_hours=req.horizon_hours,
     )
+    solve_started = time.perf_counter()
     out = run_coupled_ode_simulation(
         params,
         custom_receptor_weights=req.custom_receptor_weights,
         include_wildtype_comparison=req.include_wildtype_comparison,
     )
+    # MED-02 HC-2 wants every slider move re-solved live; the measured solve time
+    # travels with the result so the UI can show it rather than assert it.
+    out["solver_ms"] = round((time.perf_counter() - solve_started) * 1000.0, 1)
+    out["solver_budget_ms"] = 200.0
     sim_id = str(uuid.uuid4())
     out["simulation_id"] = sim_id
     get_repository().save_simulation_run(

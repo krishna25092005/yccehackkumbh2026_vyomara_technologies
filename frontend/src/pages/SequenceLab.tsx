@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { RotateCcw, Upload } from 'lucide-react';
+import { cn } from '@/lib/cn';
 import { Button, Card, PageHeader, Textarea } from '@/components/ui';
 import { AnalysisHistoryCard } from '@/components/BackendPanels';
 import { Protein3DmolViewer } from '@/components/Protein3DmolViewer';
@@ -28,6 +29,7 @@ export default function SequenceLab() {
     runSampleStageTest,
     resetSampleFasta,
     lastJobId,
+    stageTiming,
   } = useOpasStore();
 
   const [draft, setDraft] = useState(rawFasta);
@@ -126,10 +128,22 @@ export default function SequenceLab() {
             </p>
           )}
           <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
-            <div className="flex gap-2 text-xs">
+            <div className="flex flex-wrap items-center gap-2 text-xs">
               <span className="rounded-full bg-red-100 px-2.5 py-1 font-semibold text-red-700">{threatCount} Threats</span>
               <span className="rounded-full bg-amber-100 px-2.5 py-1 font-semibold text-amber-800">{uncertainCount} Uncertain</span>
               <span className="rounded-full bg-emerald-100 px-2.5 py-1 font-semibold text-emerald-700">{decoyCount} Decoys</span>
+              {stageTiming && (
+                <span
+                  className={cn(
+                    'rounded-full px-2.5 py-1 font-semibold',
+                    stageTiming.withinGate ? 'bg-brand-50 text-brand-700' : 'bg-amber-100 text-amber-800',
+                  )}
+                  title={`${stageTiming.recordsPerSecond.toFixed(1)} sequences per second, measured on this machine`}
+                >
+                  {stageTiming.records} seqs in {(stageTiming.processingMs / 1000).toFixed(1)}s
+                  {stageTiming.withinGate ? ` (under ${stageTiming.gateSeconds}s gate)` : ` (over ${stageTiming.gateSeconds}s gate)`}
+                </span>
+              )}
             </div>
             <div className="flex flex-wrap gap-2">
               <Button size="sm" variant="outline" loading={isAnalyzing} onClick={() => void runSampleStageTest()}>

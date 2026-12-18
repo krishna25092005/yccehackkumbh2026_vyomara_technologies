@@ -58,35 +58,57 @@ BACTERIAL_FEATURE_COLUMNS: list[str] = [
 ]
 
 
+#: Budget fractions every binary benchmark reports recall at. MED-02 asks for
+#: Top-10% and Top-20% by name; 15% and 25% are the operating points two of the
+#: benchmarks alert at. Reporting all four keeps benchmarks directly comparable,
+#: which a single per-benchmark fraction did not.
+RECALL_FRACTIONS: tuple[float, ...] = (0.10, 0.15, 0.20, 0.25)
+
+
+def _recall_key(frac: float) -> str:
+    return f"recall_at_top_{round(frac * 100)}pct"
+
+
+def _recalls_at_fractions(y_true: np.ndarray, scores: np.ndarray) -> dict[str, float]:
+    """Recall inside each top-scoring budget, from one ranking of the scores."""
+    order = np.argsort(scores)
+    pos_total = max(int(y_true.sum()), 1)
+    out: dict[str, float] = {}
+    for frac in RECALL_FRACTIONS:
+        k = max(1, round(len(y_true) * frac))
+        out[_recall_key(frac)] = round(float(y_true[order[-k:]].sum()) / pos_total, 4)
+    return out
+
+
 def _random_baseline_metrics(y_true: np.ndarray, top_k_frac: float = 0.15, n_trials: int = 1000, seed: int = 42) -> dict[str, float]:
     rng = np.random.default_rng(seed)
     aurocs = []
-    recalls_top = []
-    k = max(1, round(len(y_true) * top_k_frac))
-    pos_total = max(int(y_true.sum()), 1)
+    recalls: dict[str, list[float]] = {_recall_key(f): [] for f in RECALL_FRACTIONS}
     for _ in range(n_trials):
         rand_scores = rng.random(len(y_true))
         aurocs.append(roc_auc_score(y_true, rand_scores))
-        top_idx = np.argsort(rand_scores)[-k:]
-        recalls_top.append(float(y_true[top_idx].sum()) / pos_total)
+        for key, value in _recalls_at_fractions(y_true, rand_scores).items():
+            recalls[key].append(value)
+    means = {key: round(float(np.mean(vals)), 4) for key, vals in recalls.items()}
     return {
         "auroc_mean": round(float(np.mean(aurocs)), 4),
         "auroc_std": round(float(np.std(aurocs)), 4),
         "auprc_baseline": round(float(y_true.mean()), 4),
-        "recall_at_top_k_mean": round(float(np.mean(recalls_top)), 4),
+        # The benchmark's own operating point, kept under its original name.
+        "recall_at_top_k_mean": means[_recall_key(top_k_frac)],
+        **means,
     }
 
 
 def _evaluate_binary(y_true: np.ndarray, y_prob: np.ndarray, top_k_frac: float = 0.15) -> dict[str, Any]:
     auroc = float(roc_auc_score(y_true, y_prob))
     auprc = float(average_precision_score(y_true, y_prob))
-    k = max(1, round(len(y_true) * top_k_frac))
-    top_idx = np.argsort(y_prob)[-k:]
-    recall_top_k = float(y_true[top_idx].sum()) / max(int(y_true.sum()), 1)
+    recalls = _recalls_at_fractions(y_true, y_prob)
+    recall_top_k = recalls[_recall_key(top_k_frac)]
 
     # Optimal threshold & 0.5 threshold metrics
     y_pred_05 = (y_prob >= 0.5).astype(int)
-    # Adaptive surveillance alert threshold (top 15% risk or 0.35, whichever catches high-risk tier)
+    # Adaptive surveillance alert threshold at this benchmark's own budget.
     thr_alert = float(np.quantile(y_prob, 1.0 - top_k_frac))
     y_pred_alert = (y_prob >= thr_alert).astype(int)
 
@@ -100,8 +122,10 @@ def _evaluate_binary(y_true: np.ndarray, y_prob: np.ndarray, top_k_frac: float =
         "recall_at_0_5": round(float(recall_score(y_true, y_pred_05, zero_division=0)), 4),
         "precision_at_0_5": round(float(precision_score(y_true, y_pred_05, zero_division=0)), 4),
         "f1_at_0_5": round(float(f1_score(y_true, y_pred_05, zero_division=0)), 4),
-        "recall_at_top_15pct": round(recall_top_k, 4),
-        "precision_at_top_15pct": round(float(precision_score(y_true, y_pred_alert, zero_division=0)), 4),
+        **recalls,
+        "primary_top_k_frac": top_k_frac,
+        "recall_at_primary_top_k": recall_top_k,
+        "precision_at_primary_top_k": round(float(precision_score(y_true, y_pred_alert, zero_division=0)), 4),
         "random_baseline": baseline,
         "auroc_gain_over_random": round(auroc - baseline["auroc_mean"], 4),
         "recall_gain_over_random": round(recall_top_k - baseline["recall_at_top_k_mean"], 4),

@@ -137,7 +137,20 @@ export default function SimulationLab() {
 
         <div className="space-y-4 lg:col-span-8">
           <Card
-            title="Within-Host Pathogen Load Curves (0–240h)"
+            title={
+              <span className="flex flex-wrap items-baseline gap-2">
+                <span>Within-Host Pathogen Load Curves (0–240h)</span>
+                {backendOde?.solverMs != null && (
+                  <span
+                    className="rounded-full bg-brand-50 px-2 py-0.5 text-[11px] font-medium text-brand-700"
+                    title="Measured server-side solve time for the coupled 5-organ ODE system"
+                  >
+                    solved in {backendOde.solverMs.toFixed(0)} ms
+                    {backendOde.solverBudgetMs ? ` / ${backendOde.solverBudgetMs.toFixed(0)} ms budget` : ''}
+                  </span>
+                )}
+              </span>
+            }
             actions={
               <div className="flex flex-wrap gap-1.5">
                 {ORGAN_PROFILES.map((o) => (

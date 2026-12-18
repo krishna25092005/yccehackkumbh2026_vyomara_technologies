@@ -61,9 +61,24 @@ function writeIdentifySession(data: SavedIdentifySession): void {
   }
 }
 
+/** The server's own measurement of the run, for the live stage gate. */
+function readStageTiming(job: BackendFastaJobResponse) {
+  const s = job.summary;
+  if (s.processing_ms == null) return null;
+  return {
+    records: s.total_records,
+    processingMs: s.processing_ms,
+    recordsPerSecond: s.records_per_second ?? 0,
+    gateSeconds: s.stage_gate_seconds ?? 10,
+    withinGate: s.within_stage_gate ?? s.processing_ms <= 10_000,
+  };
+}
+
 function mapBackendSimToSeries(res: BackendSimulationResponse): {
   series: OdeTimePoint[];
   summary: OdeSummaryMetrics;
+  solverMs?: number;
+  solverBudgetMs?: number;
 } {
   const sim = res.simulation;
   const hours = sim.time_hours || [];
@@ -85,6 +100,8 @@ function mapBackendSimToSeries(res: BackendSimulationResponse): {
   const m = sim.organ_metrics || {};
   return {
     series,
+    solverMs: res.solver_ms,
+    solverBudgetMs: res.solver_budget_ms,
     summary: {
       peaks: {
         nasal: m.nasal?.peak_load ?? 0,
@@ -209,7 +226,9 @@ interface OpasState {
   abTiter: number;
   spilloverMult: number;
   scrubHour: number;
-  backendOde: { series: OdeTimePoint[]; summary: OdeSummaryMetrics } | null;
+  backendOde: { series: OdeTimePoint[]; summary: OdeSummaryMetrics; solverMs?: number; solverBudgetMs?: number } | null;
+  /** Measured timing of the last blind-FASTA run, for the live stage gate. */
+  stageTiming: { records: number; processingMs: number; recordsPerSecond: number; gateSeconds: number; withinGate: boolean } | null;
   /** Live reference data; null means the bundled fallback is in use. */
   backendTropism: BackendTropismResponse | null;
   backendTargets: BackendTargetRegion[] | null;
@@ -243,6 +262,35 @@ interface OpasState {
 }
 
 let odeTimer: number | undefined;
+// At most one backend solve in flight, and at most one waiting behind it. Several
+// store actions ask for a fresh solve at once (page load fired ~27); each is
+// CPU-bound on the server, so overlapping them made every one of them slow.
+let odeInFlight = false;
+let odeQueued = false;
+
+async function solveBackendOdeOnce(
+  get: () => OpasState,
+  set: (partial: Partial<OpasState>) => void,
+): Promise<void> {
+  const state = get();
+  if (!state.backendOnline) return;
+  const mut = state.mutations.find((m) => m.id === state.selectedMutationId) ?? state.mutations[0];
+  try {
+    const res = await postRunBackendSimulation({
+      pathogen_profile: state.pathogenMode === 'bacterial_amr' ? 'bacterial_amr' : 'sars_cov_2_spike',
+      receptor_affinity: state.affinityMult,
+      neutralization_rate: Math.max(0.05, state.neutralization * 0.35),
+      antibody_escape: mut ? mut.escapeProbability * 0.85 : 0.25,
+      viability_factor: mut ? mut.viabilityScore : 0.9,
+      systemic_transfer_scale: state.spilloverMult,
+      horizon_hours: 240,
+    });
+    set({ backendOde: mapBackendSimToSeries(res) });
+  } catch {
+    // keep local RK4 engine seamlessly
+  }
+}
+
 const initialIdentify = typeof window !== 'undefined' ? readIdentifySession() : { form: {}, result: null };
 
 export const useOpasStore = create<OpasState>((set, get) => ({
@@ -281,6 +329,7 @@ export const useOpasStore = create<OpasState>((set, get) => ({
   spilloverMult: 1.0,
   scrubHour: 72,
   backendOde: null,
+  stageTiming: null,
   backendTropism: null,
   backendTargets: null,
 
@@ -391,25 +440,18 @@ export const useOpasStore = create<OpasState>((set, get) => ({
   },
 
   syncBackendOde: async () => {
-    const state = get();
-    if (!state.backendOnline) return;
-    const mut = state.mutations.find((m) => m.id === state.selectedMutationId) ?? state.mutations[0];
+    if (odeInFlight) {
+      odeQueued = true;
+      return;
+    }
+    odeInFlight = true;
     try {
-      const res = await postRunBackendSimulation({
-        pathogen_profile: state.pathogenMode === 'bacterial_amr' ? 'bacterial_amr' : 'sars_cov_2_spike',
-        receptor_affinity: state.affinityMult,
-        neutralization_rate: Math.max(0.05, state.neutralization * 0.35),
-        antibody_escape: mut ? mut.escapeProbability * 0.85 : 0.25,
-        viability_factor: mut ? mut.viabilityScore : 0.9,
-        systemic_transfer_scale: state.spilloverMult,
-        horizon_hours: 240,
-      });
-      set({
-        backendOde: mapBackendSimToSeries(res),
-        lastSimulationId: res.simulation_id ?? null,
-      });
-    } catch {
-      // keep local RK4 engine seamlessly
+      do {
+        odeQueued = false;
+        await solveBackendOdeOnce(get, set);
+      } while (odeQueued);
+    } finally {
+      odeInFlight = false;
     }
   },
 
@@ -480,6 +522,7 @@ export const useOpasStore = create<OpasState>((set, get) => ({
         selectedOrgan: lead ? lead.primaryOrgan : 'nasal',
         affinityMult: lead ? lead.affinityShift : 1.0,
         backendOde: job.live_organ_simulation ? mapBackendSimToSeries(job.live_organ_simulation) : null,
+        stageTiming: readStageTiming(job),
       });
       return;
     } catch {
@@ -499,6 +542,7 @@ export const useOpasStore = create<OpasState>((set, get) => ({
         affinityMult: nextMut ? nextMut.affinityShift : 1.0,
         backendOde: null,
         lastSimulationId: null,
+        stageTiming: null,
       });
     }
   },
@@ -520,6 +564,7 @@ export const useOpasStore = create<OpasState>((set, get) => ({
         selectedOrgan: lead ? lead.primaryOrgan : 'nasal',
         affinityMult: lead ? lead.affinityShift : 1.0,
         backendOde: job.live_organ_simulation ? mapBackendSimToSeries(job.live_organ_simulation) : null,
+        stageTiming: readStageTiming(job),
       });
     } catch {
       await get().analyzeFastaText(text);
@@ -542,6 +587,7 @@ export const useOpasStore = create<OpasState>((set, get) => ({
         selectedOrgan: lead ? lead.primaryOrgan : 'nasal',
         affinityMult: lead ? lead.affinityShift : 1.0,
         backendOde: job.live_organ_simulation ? mapBackendSimToSeries(job.live_organ_simulation) : null,
+        stageTiming: readStageTiming(job),
       });
     } catch {
       await get().analyzeFastaText(SAMPLE_BLIND_FASTA);

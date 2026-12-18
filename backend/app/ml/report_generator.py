@@ -91,7 +91,9 @@ All training labels, scalers, and feature selectors were strictly restricted to 
 | Metric | PATHOSCOPE Ensemble | Random Mutation Baseline (1,000 trials) | Gain Over Random |
 |---|---:|---:|---:|
 | **AUROC** | **{voc['auroc']:.4f}** | {voc['random_baseline']['auroc_mean']:.4f} ± {voc['random_baseline']['auroc_std']:.4f} | **+{voc['auroc_gain_over_random']:.4f}** |
-| **Recall @ Top 15%** | **{voc['recall_at_top_15pct']:.4f}** | {voc['random_baseline']['recall_at_top_k_mean']:.4f} | **+{voc['recall_gain_over_random']:.4f}** |
+| **Recall @ Top 10%** | **{voc['recall_at_top_10pct']:.4f}** | {voc['random_baseline']['recall_at_top_10pct']:.4f} | **+{voc['recall_at_top_10pct'] - voc['random_baseline']['recall_at_top_10pct']:.4f}** |
+| **Recall @ Top 15%** | **{voc['recall_at_top_15pct']:.4f}** | {voc['random_baseline']['recall_at_top_15pct']:.4f} | **+{voc['recall_at_top_15pct'] - voc['random_baseline']['recall_at_top_15pct']:.4f}** |
+| **Recall @ Top 20%** | **{voc['recall_at_top_20pct']:.4f}** | {voc['random_baseline']['recall_at_top_20pct']:.4f} | **+{voc['recall_at_top_20pct'] - voc['random_baseline']['recall_at_top_20pct']:.4f}** |
 | **Recall @ 0.50** | **{voc['recall_at_0_5']:.4f}** | — | — |
 | **AUPRC** | **{voc['auprc']:.4f}** | {voc['random_baseline']['auprc_baseline']:.4f} | **+{voc['auprc'] - voc['random_baseline']['auprc_baseline']:.4f}** |
 
@@ -102,7 +104,9 @@ Trained solely on `early 2020 infection` sera DMS; evaluated on unseen RBD sites
 |---|---:|---:|---:|
 | **AUROC** | **{dms['auroc']:.4f}** | {dms['random_baseline']['auroc_mean']:.4f} ± {dms['random_baseline']['auroc_std']:.4f} | **+{dms['auroc_gain_over_random']:.4f}** |
 | **Recall @ 0.50** | **{dms['recall_at_0_5']:.4f}** | — | — |
-| **Recall @ Top 20%** | **{dms['recall_at_top_15pct']:.4f}** | {dms['random_baseline']['recall_at_top_k_mean']:.4f} | **+{dms['recall_gain_over_random']:.4f}** |
+| **Recall @ Top 10%** | **{dms['recall_at_top_10pct']:.4f}** | {dms['random_baseline']['recall_at_top_10pct']:.4f} | **+{dms['recall_at_top_10pct'] - dms['random_baseline']['recall_at_top_10pct']:.4f}** |
+| **Recall @ Top 15%** | **{dms['recall_at_top_15pct']:.4f}** | {dms['random_baseline']['recall_at_top_15pct']:.4f} | **+{dms['recall_at_top_15pct'] - dms['random_baseline']['recall_at_top_15pct']:.4f}** |
+| **Recall @ Top 20%** | **{dms['recall_at_top_20pct']:.4f}** | {dms['random_baseline']['recall_at_top_20pct']:.4f} | **+{dms['recall_at_top_20pct'] - dms['random_baseline']['recall_at_top_20pct']:.4f}** |
 | **F1 @ 0.50** | **{dms['f1_at_0_5']:.4f}** | — | — |
 | **AUPRC** | **{dms['auprc']:.4f}** | {dms['random_baseline']['auprc_baseline']:.4f} | **+{dms['auprc'] - dms['random_baseline']['auprc_baseline']:.4f}** |
 
@@ -113,7 +117,9 @@ Trained solely on `early 2020 infection` sera DMS; evaluated on unseen RBD sites
 
 ### D. Bacterial AMR Point-Mutation Holdout (NCBI NDARO, unseen protein-group split, `N = {bac['n_samples']}`)
 - **AUROC:** `{bac['auroc']:.4f}` vs Random Baseline `{bac['random_baseline']['auroc_mean']:.4f}` (**+{bac['auroc_gain_over_random']:.4f}**)
-- **Recall @ Top 25%:** `{bac['recall_at_top_15pct']:.4f}` vs Random `{bac['random_baseline']['recall_at_top_k_mean']:.4f}` (**+{bac['recall_gain_over_random']:.4f}**)
+- **Recall @ Top 10%:** `{bac['recall_at_top_10pct']:.4f}` vs Random `{bac['random_baseline']['recall_at_top_10pct']:.4f}` (**+{bac['recall_at_top_10pct'] - bac['random_baseline']['recall_at_top_10pct']:.4f}**)
+- **Recall @ Top 20%:** `{bac['recall_at_top_20pct']:.4f}` vs Random `{bac['random_baseline']['recall_at_top_20pct']:.4f}` (**+{bac['recall_at_top_20pct'] - bac['random_baseline']['recall_at_top_20pct']:.4f}**)
+- **Recall @ Top 25%:** `{bac['recall_at_top_25pct']:.4f}` vs Random `{bac['random_baseline']['recall_at_top_25pct']:.4f}` (**+{bac['recall_at_top_25pct'] - bac['random_baseline']['recall_at_top_25pct']:.4f}**)
 
 ---
 

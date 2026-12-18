@@ -39,19 +39,19 @@ export default function Evaluation() {
         name: 'Random',
         AUROC: baseline?.auroc_mean ?? 0.5,
         'PR-AUC': baseline?.auprc_baseline ?? 0,
-        'Recall@Top15%': baseline?.recall_at_top_15pct ?? 0.15,
+        'Recall@Top10%': baseline?.recall_at_top_10pct ?? 0.1,
       },
       {
         name: 'VOC holdout',
         AUROC: voc.auroc,
         'PR-AUC': voc.auprc ?? 0,
-        'Recall@Top15%': voc.recall_at_top_15pct ?? 0,
+        'Recall@Top10%': voc.recall_at_top_10pct ?? 0,
       },
       {
         name: 'DMS holdout',
         AUROC: dms.auroc,
         'PR-AUC': dms.auprc ?? 0,
-        'Recall@Top15%': dms.recall_at_top_15pct ?? 0,
+        'Recall@Top10%': dms.recall_at_top_10pct ?? 0,
       },
     ];
   }, [metrics]);
@@ -68,7 +68,7 @@ export default function Evaluation() {
     [
       { key: 'AUROC', label: 'AUROC' },
       { key: 'PR-AUC', label: 'PR-AUC' },
-      { key: 'Recall@Top15%', label: 'Recall at top 15 percent' },
+      { key: 'Recall@Top10%', label: 'Recall at top 10 percent' },
     ],
     {
       caption: 'Holdout scores against the random baseline',
@@ -95,8 +95,8 @@ Temporal Cutoff: ${cutoffDate} (Zero Post-Cutoff Leakage Enforced)
 ## 1. Temporal Holdout Accuracy vs Random Baseline
 ${
   chartData
-    ? `| Model | AUROC | PR-AUC | Recall@Top15% |\n| --- | :---: | :---: | :---: |\n${chartData
-        .map((b) => `| ${b.name} | ${b.AUROC.toFixed(4)} | ${b['PR-AUC'].toFixed(4)} | ${b['Recall@Top15%'].toFixed(4)} |`)
+    ? `| Model | AUROC | PR-AUC | Recall@Top10% |\n| --- | :---: | :---: | :---: |\n${chartData
+        .map((b) => `| ${b.name} | ${b.AUROC.toFixed(4)} | ${b['PR-AUC'].toFixed(4)} | ${b['Recall@Top10%'].toFixed(4)} |`)
         .join('\n')}`
     : '_Model scores come from the backend\u0027s audit run and are unavailable offline. Start the backend and download the generated PDF report for the measured figures._'
 }
@@ -163,7 +163,7 @@ ${
           </dl>
         </Card>
 
-        <Card title="Holdout AUROC, PR-AUC & Recall vs Random Baseline" className="lg:col-span-7">
+        <Card title="Holdout AUROC, PR-AUC & Recall @ Top 10% vs Random Baseline" className="lg:col-span-7">
           {!chartData ? (
             <p className="py-20 text-center text-sm text-ink-soft">
               These are the trained model's measured scores, read from the backend's audit
@@ -181,7 +181,7 @@ ${
                 <ReferenceLine y={0.5} stroke="#dc2626" strokeDasharray="4 4" />
                 <Bar dataKey="AUROC" fill="#345bd6" radius={[4, 4, 0, 0]} isAnimationActive={false} />
                 <Bar dataKey="PR-AUC" fill="#0b0b0c" radius={[4, 4, 0, 0]} isAnimationActive={false} />
-                <Bar dataKey="Recall@Top15%" fill="#059669" radius={[4, 4, 0, 0]} isAnimationActive={false} />
+                <Bar dataKey="Recall@Top10%" fill="#059669" radius={[4, 4, 0, 0]} isAnimationActive={false} />
               </BarChart>
             </ResponsiveContainer>
           </AccessibleChart>
