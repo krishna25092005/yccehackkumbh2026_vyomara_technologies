@@ -52,6 +52,28 @@ def load_wuhan_spike_references() -> tuple[str, str]:
     return str(cds_rec.seq).upper(), str(prot_rec.seq).upper()
 
 
+#: Biopython 1.89 renamed the target/query gap-score attributes of
+#: ``PairwiseAligner`` to deletion/insertion. Setting an unknown attribute on an
+#: aligner raises AttributeError rather than being ignored, so map the names and
+#: keep working on both generations of the library.
+_TARGET_END_GAP_ATTRS: tuple[tuple[str, str], ...] = (
+    ("end_deletion_score", "target_end_gap_score"),
+    ("open_left_deletion_score", "target_left_open_gap_score"),
+    ("extend_left_deletion_score", "target_left_extend_gap_score"),
+    ("open_right_deletion_score", "target_right_open_gap_score"),
+    ("extend_right_deletion_score", "target_right_extend_gap_score"),
+)
+
+
+def _free_target_end_gaps(aligner: PairwiseAligner) -> None:
+    """Make end gaps on the target (reference) free, across Biopython versions."""
+    available = dir(type(aligner))
+    for modern, legacy in _TARGET_END_GAP_ATTRS:
+        name = modern if modern in available else legacy if legacy in available else None
+        if name is not None:
+            setattr(aligner, name, 0.0)
+
+
 @lru_cache(maxsize=1)
 def _protein_aligner() -> PairwiseAligner:
     aligner = PairwiseAligner()
@@ -130,11 +152,7 @@ def call_protein_mutations(query_prot: str, ref_prot: str) -> tuple[list[CalledM
         frag_aligner.open_gap_score = -10.0
         frag_aligner.extend_gap_score = -0.5
         # Free end gaps on target (reference) so fragment aligns into its exact domain (e.g., RBD 319-541)
-        frag_aligner.target_end_gap_score = 0.0
-        frag_aligner.target_left_open_gap_score = 0.0
-        frag_aligner.target_left_extend_gap_score = 0.0
-        frag_aligner.target_right_open_gap_score = 0.0
-        frag_aligner.target_right_extend_gap_score = 0.0
+        _free_target_end_gaps(frag_aligner)
         aln = frag_aligner.align(ref_prot, q_clean)[0]
     else:
         aln = aligner.align(ref_prot, q_clean)[0]

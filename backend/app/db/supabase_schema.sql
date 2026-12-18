@@ -119,3 +119,33 @@ create table if not exists public.audit_logs (
 insert into storage.buckets (id, name, public)
 values ('pathoscope-fasta', 'pathoscope-fasta', false)
 on conflict (id) do nothing;
+
+-- =============================================================================
+-- Privileges
+-- The tables above are created but PostgREST still refuses every request with
+-- 42501 "permission denied for table" until the API roles are granted access.
+-- The backend talks to Supabase only with the secret / service_role key; the
+-- frontend goes through the FastAPI layer, never straight to PostgREST, so
+-- anon is deliberately given nothing.
+-- =============================================================================
+
+grant usage on schema public to service_role;
+grant select, insert, update, delete on all tables in schema public to service_role;
+grant usage, select on all sequences in schema public to service_role;
+
+alter default privileges in schema public
+    grant select, insert, update, delete on tables to service_role;
+alter default privileges in schema public
+    grant usage, select on sequences to service_role;
+
+-- Row Level Security: service_role bypasses RLS, so enabling it here closes the
+-- tables to anon / authenticated without affecting the backend.
+alter table public.profiles            enable row level security;
+alter table public.datasets            enable row level security;
+alter table public.analysis_jobs       enable row level security;
+alter table public.sequence_metadata   enable row level security;
+alter table public.evidence_records    enable row level security;
+alter table public.tissue_expression   enable row level security;
+alter table public.simulation_runs     enable row level security;
+alter table public.evaluation_reports  enable row level security;
+alter table public.audit_logs          enable row level security;
