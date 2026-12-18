@@ -1,0 +1,30 @@
+{
+  "SAMPLE_ALPHA_01": {
+    "expected_role": "threat",
+    "expected_pathogen": "sars_cov_2_spike"
+  },
+  "SAMPLE_ALPHA_02": {
+    "expected_role": "threat",
+    "expected_pathogen": "sars_cov_2_spike"
+  },
+  "SAMPLE_BETA_03": {
+    "expected_role": "neutral_decoy",
+    "expected_pathogen": "sars_cov_2_spike"
+  },
+  "SAMPLE_BETA_04": {
+    "expected_role": "neutral_decoy",
+    "expected_pathogen": "sars_cov_2_spike"
+  },
+  "SAMPLE_GAMMA_05": {
+    "expected_role": "non_viable",
+    "expected_pathogen": "sars_cov_2_spike"
+  },
+  "SAMPLE_BAC_06": {
+    "expected_role": "threat",
+    "expected_pathogen": "bacterial_amr"
+  },
+  "SAMPLE_BAC_07": {
+    "expected_role": "neutral_decoy",
+    "expected_pathogen": "bacterial_amr"
+  }
+}
