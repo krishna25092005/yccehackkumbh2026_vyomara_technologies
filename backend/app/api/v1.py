@@ -992,8 +992,20 @@ def list_pathogen_reference(include_tropism: bool = Query(default=False)) -> Any
     }
 
 
+@router.get("/pathogens/history", tags=["Pathogen Identification"])
+def list_pathogen_identification_history(
+    limit: int = Query(default=20, ge=1, le=100),
+) -> dict[str, Any]:
+    """Return persisted pathogen identification runs (newest first)."""
+    runs = get_repository().list_pathogen_identifications(limit=limit)
+    return {"count": len(runs), "runs": runs}
+
+
 @router.post("/pathogens/identify", tags=["Pathogen Identification"])
-def identify_new_pathogen(payload: NewPathogenRequest) -> Any:
+def identify_new_pathogen(
+    payload: NewPathogenRequest,
+    user: Annotated[AuthenticatedUser | None, Depends(get_optional_user)] = None,
+) -> Any:
     """Match a newly described pathogen and predict the organs it may target.
 
     The closest documented pathogens are ranked by trait agreement tempered by
@@ -1015,17 +1027,26 @@ def identify_new_pathogen(payload: NewPathogenRequest) -> Any:
         "not a diagnosis or a measurement of this pathogen."
     )
 
+    saved_input = payload.model_dump(exclude={"top_n"}, exclude_none=True)
+    top_match = (result.get("matches") or [{}])[0]
+    actor = (user.email or user.user_id) if user else "researcher"
+
     try:
-        get_repository().record_audit(
+        audit_id = get_repository().record_audit(
             event_type="pathogen_identification_run",
-            actor="researcher",
+            actor=actor,
             detail={
                 "query_name": payload.name,
                 "traits_supplied": result.get("traits_supplied", []),
                 "status": result.get("status"),
-                "top_match": (result.get("matches") or [{}])[0].get("name"),
+                "top_match": top_match.get("name"),
+                "top_confidence": top_match.get("confidence"),
+                "trait_coverage": result.get("trait_coverage"),
+                "saved_input": saved_input,
+                "saved_result": result,
             },
         )
+        result["identification_id"] = audit_id
     except Exception:  # noqa: BLE001 - the audit trail must never break the answer
         logger.warning("Could not record the pathogen identification audit entry", exc_info=True)
 

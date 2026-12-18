@@ -1,14 +1,16 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { AlertTriangle, Microscope, RotateCcw, Search } from 'lucide-react';
+import { PathogenHistoryCard } from '@/components/BackendPanels';
 import { Badge, Button, Card, Field, Input, PageHeader, Select, Spinner } from '@/components/ui';
 import {
   fetchPathogenReference,
   identifyNewPathogen,
   type NewPathogenInput,
-  type PathogenIdentifyResponse,
+  type PathogenHistoryEntry,
   type PathogenReferenceResponse,
   type PredictedOrgan,
 } from '@/lib/api';
+import { useOpasStore } from '@/store/useOpasStore';
 
 /**
  * Register a newly encountered pathogen, match it against the documented
@@ -100,9 +102,17 @@ function OrganRow({ organ }: { organ: PredictedOrgan }) {
 }
 
 export default function PathogenIdentify() {
+  const {
+    backendOnline,
+    pathogenIdentifyForm: form,
+    pathogenIdentifyResult: result,
+    setPathogenIdentifyField,
+    setPathogenIdentifyResult,
+    loadPathogenIdentifyEntry,
+    resetPathogenIdentify,
+  } = useOpasStore();
+
   const [reference, setReference] = useState<PathogenReferenceResponse | null>(null);
-  const [form, setForm] = useState<FormState>({});
-  const [result, setResult] = useState<PathogenIdentifyResponse | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -147,13 +157,26 @@ export default function PathogenIdentify() {
   }, [form, reference]);
 
   function setField(key: string, value: string) {
-    setForm((f) => ({ ...f, [key]: value }));
+    setPathogenIdentifyField(key, value);
   }
 
   function reset() {
-    setForm({});
-    setResult(null);
+    resetPathogenIdentify();
     setError(null);
+  }
+
+  function loadHistoryRun(entry: PathogenHistoryEntry) {
+    if (!entry.result) return;
+    const nextForm: FormState = {};
+    for (const [k, v] of Object.entries(entry.input ?? {})) {
+      if (v !== null && v !== undefined) nextForm[k] = String(v);
+    }
+    loadPathogenIdentifyEntry(nextForm, {
+      ...entry.result,
+      identification_id: entry.result.identification_id ?? entry.id,
+    });
+    setError(null);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
   async function submit(e: FormEvent) {
@@ -172,7 +195,7 @@ export default function PathogenIdentify() {
           (payload as Record<string, unknown>)[key] = value;
         }
       }
-      setResult(await identifyNewPathogen(payload));
+      setPathogenIdentifyResult(await identifyNewPathogen(payload));
     } catch (err) {
       setError(err instanceof Error ? err.message : 'The comparison did not complete.');
     } finally {
@@ -441,6 +464,15 @@ export default function PathogenIdentify() {
             </>
           )}
         </div>
+      </div>
+
+      <div className="mt-5">
+        <PathogenHistoryCard
+          backendOnline={backendOnline}
+          refreshKey={result?.identification_id}
+          activeId={result?.identification_id}
+          onSelect={loadHistoryRun}
+        />
       </div>
     </>
   );

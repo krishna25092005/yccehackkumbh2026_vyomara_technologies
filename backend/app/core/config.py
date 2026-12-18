@@ -60,7 +60,7 @@ class Settings(BaseSettings):
     NVIDIA_API_KEY: str = ""
     NVIDIA_NIM_HEALTH_BASE_URL: str = "https://health.api.nvidia.com/v1"
     ENABLE_BIONEMO_DOCKING: bool = True
-    ENABLE_BIONEMO_GENMOL: bool = False
+    ENABLE_BIONEMO_GENMOL: bool = True
     BIONEMO_TIMEOUT_SECONDS: int = 300
     BIONEMO_MAX_POSES: int = 10
 

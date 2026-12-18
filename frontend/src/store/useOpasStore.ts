@@ -26,7 +26,41 @@ import {
   type BackendSimulationResponse,
   type BackendTargetRegion,
   type BackendTropismResponse,
+  type PathogenIdentifyResponse,
 } from '@/lib/api';
+
+const IDENTIFY_SESSION_KEY = 'opas.pathogenIdentify.v1';
+
+interface SavedIdentifySession {
+  form: Record<string, string>;
+  result: PathogenIdentifyResponse | null;
+}
+
+function readIdentifySession(): SavedIdentifySession {
+  try {
+    const raw = window.sessionStorage.getItem(IDENTIFY_SESSION_KEY);
+    if (!raw) return { form: {}, result: null };
+    const parsed = JSON.parse(raw) as Partial<SavedIdentifySession>;
+    return {
+      form: parsed.form && typeof parsed.form === 'object' ? parsed.form : {},
+      result: parsed.result ?? null,
+    };
+  } catch {
+    return { form: {}, result: null };
+  }
+}
+
+function writeIdentifySession(data: SavedIdentifySession): void {
+  try {
+    if (Object.keys(data.form).length === 0 && data.result === null) {
+      window.sessionStorage.removeItem(IDENTIFY_SESSION_KEY);
+    } else {
+      window.sessionStorage.setItem(IDENTIFY_SESSION_KEY, JSON.stringify(data));
+    }
+  } catch {
+    // Ignore storage quota/privacy-mode errors
+  }
+}
 
 function mapBackendSimToSeries(res: BackendSimulationResponse): {
   series: OdeTimePoint[];
@@ -174,6 +208,9 @@ interface OpasState {
   backendTropism: BackendTropismResponse | null;
   backendTargets: BackendTargetRegion[] | null;
 
+  pathogenIdentifyForm: Record<string, string>;
+  pathogenIdentifyResult: PathogenIdentifyResponse | null;
+
   checkBackendHealth: () => Promise<void>;
   loadBackendReference: () => Promise<void>;
   setPathogenMode: (mode: PathogenMode) => void;
@@ -192,9 +229,14 @@ interface OpasState {
   analyzeFastaFileUpload: (file: File) => Promise<void>;
   runSampleStageTest: () => Promise<void>;
   resetSampleFasta: () => void;
+  setPathogenIdentifyField: (key: string, value: string) => void;
+  setPathogenIdentifyResult: (result: PathogenIdentifyResponse | null) => void;
+  loadPathogenIdentifyEntry: (form: Record<string, string>, result: PathogenIdentifyResponse | null) => void;
+  resetPathogenIdentify: () => void;
 }
 
 let odeTimer: number | undefined;
+const initialIdentify = typeof window !== 'undefined' ? readIdentifySession() : { form: {}, result: null };
 
 export const useOpasStore = create<OpasState>((set, get) => ({
   backendOnline: false,
@@ -224,6 +266,9 @@ export const useOpasStore = create<OpasState>((set, get) => ({
   backendOde: null,
   backendTropism: null,
   backendTargets: null,
+
+  pathogenIdentifyForm: initialIdentify.form,
+  pathogenIdentifyResult: initialIdentify.result,
 
   checkBackendHealth: async () => {
     try {
@@ -429,4 +474,27 @@ export const useOpasStore = create<OpasState>((set, get) => ({
       selectedMutationId: null,
       backendOde: null,
     }),
+
+  setPathogenIdentifyField: (key, value) =>
+    set((state) => {
+      const form = { ...state.pathogenIdentifyForm, [key]: value };
+      writeIdentifySession({ form, result: state.pathogenIdentifyResult });
+      return { pathogenIdentifyForm: form };
+    }),
+
+  setPathogenIdentifyResult: (result) =>
+    set((state) => {
+      writeIdentifySession({ form: state.pathogenIdentifyForm, result });
+      return { pathogenIdentifyResult: result };
+    }),
+
+  loadPathogenIdentifyEntry: (form, result) => {
+    writeIdentifySession({ form, result });
+    set({ pathogenIdentifyForm: form, pathogenIdentifyResult: result });
+  },
+
+  resetPathogenIdentify: () => {
+    writeIdentifySession({ form: {}, result: null });
+    set({ pathogenIdentifyForm: {}, pathogenIdentifyResult: null });
+  },
 }));

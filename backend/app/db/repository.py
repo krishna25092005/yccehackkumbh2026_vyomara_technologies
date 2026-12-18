@@ -991,7 +991,7 @@ class PersistenceRepository:
     # Audit Logs
     # ------------------------------------------------------------------
 
-    def record_audit(self, event_type: str, detail: dict[str, Any], actor: str = "system") -> None:
+    def record_audit(self, event_type: str, detail: dict[str, Any], actor: str = "system") -> str:
         audit_id = str(uuid.uuid4())
         now = datetime.now(UTC).isoformat()
         with self._connect_sqlite() as conn:
@@ -1009,6 +1009,65 @@ class PersistenceRepository:
                 "created_at": now,
             },
         )
+        return audit_id
+
+    def list_pathogen_identifications(self, limit: int = 20) -> list[dict[str, Any]]:
+        """Return saved pathogen identification runs from audit_logs (Supabase or SQLite)."""
+        supa_rows = self._supa_select(
+            "audit_logs",
+            columns="id, event_type, actor, detail, created_at",
+            filters={"event_type": "pathogen_identification_run"},
+            order_col="created_at",
+            desc=True,
+            limit=limit,
+        )
+        if supa_rows is not None:
+            raw_rows = supa_rows
+        else:
+            with self._connect_sqlite() as conn:
+                rows = conn.execute(
+                    """
+                    SELECT id, event_type, actor, detail_json, created_at
+                    FROM audit_logs
+                    WHERE event_type = 'pathogen_identification_run'
+                    ORDER BY created_at DESC
+                    LIMIT ?
+                    """,
+                    (limit,),
+                ).fetchall()
+                raw_rows = [
+                    {
+                        "id": r["id"],
+                        "event_type": r["event_type"],
+                        "actor": r["actor"],
+                        "detail": json.loads(r["detail_json"]),
+                        "created_at": r["created_at"],
+                    }
+                    for r in rows
+                ]
+
+        history: list[dict[str, Any]] = []
+        for row in raw_rows:
+            detail = row.get("detail") if isinstance(row.get("detail"), dict) else {}
+            saved_result = detail.get("saved_result") if isinstance(detail.get("saved_result"), dict) else None
+            matches = (saved_result or {}).get("matches") or []
+            top_match_obj = matches[0] if matches else {}
+            history.append(
+                {
+                    "id": row["id"],
+                    "actor": row.get("actor") or "researcher",
+                    "query_name": detail.get("query_name"),
+                    "status": detail.get("status"),
+                    "top_match": detail.get("top_match") or top_match_obj.get("name"),
+                    "top_confidence": detail.get("top_confidence", top_match_obj.get("confidence")),
+                    "trait_coverage": detail.get("trait_coverage", (saved_result or {}).get("trait_coverage")),
+                    "traits_supplied": detail.get("traits_supplied") or [],
+                    "input": detail.get("saved_input") if isinstance(detail.get("saved_input"), dict) else None,
+                    "result": saved_result,
+                    "created_at": row["created_at"],
+                }
+            )
+        return history
 
     def list_audit_logs(self, limit: int = 50) -> list[dict[str, Any]]:
         supa_rows = self._supa_select(

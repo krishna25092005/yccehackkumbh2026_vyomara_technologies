@@ -4,9 +4,11 @@ import {
   fetchBackendAnalysisJobs,
   fetchBackendAuditLogs,
   fetchBackendDatasets,
+  fetchPathogenHistory,
   type BackendAnalysisJob,
   type BackendAuditLog,
   type BackendDataset,
+  type PathogenHistoryEntry,
 } from '@/lib/api';
 
 /**
@@ -194,8 +196,9 @@ export function AuditTrailCard({ backendOnline }: { backendOnline: boolean }) {
                   <>
                     {' · '}
                     {Object.entries(log.detail)
+                      .filter(([, v]) => v === null || typeof v !== 'object' || Array.isArray(v))
                       .slice(0, 4)
-                      .map(([k, v]) => `${k}=${String(v)}`)
+                      .map(([k, v]) => `${k}=${Array.isArray(v) ? v.length : String(v)}`)
                       .join(', ')}
                   </>
                 )}
@@ -271,6 +274,118 @@ export function DatasetProvenanceCard({ backendOnline }: { backendOnline: boolea
                   </td>
                 </tr>
               ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </Card>
+  );
+}
+
+// ---------------------------------------------------------------------------
+
+/** Saved New Pathogen Identification runs persisted by the backend. */
+export function PathogenHistoryCard({
+  backendOnline,
+  refreshKey,
+  activeId,
+  onSelect,
+}: {
+  backendOnline: boolean;
+  refreshKey?: string | number | null;
+  activeId?: string | null;
+  onSelect: (entry: PathogenHistoryEntry) => void;
+}) {
+  const { rows, failed } = useBackendList<PathogenHistoryEntry>(
+    backendOnline,
+    () => fetchPathogenHistory(20).then((r) => r.runs ?? []),
+    refreshKey,
+  );
+
+  return (
+    <Card
+      title="Identification History"
+      actions={
+        rows?.length ? (
+          <span className="rounded-full bg-surface px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide text-ink-soft">
+            Latest {rows.length}
+          </span>
+        ) : null
+      }
+    >
+      <p className="mb-3 text-xs text-ink-soft">
+        Saved pathogen comparisons persisted by the backend. Select any saved entry to reload its traits and organ prediction.
+      </p>
+      {!backendOnline || failed ? (
+        <Empty failed what="identification history" />
+      ) : rows === null ? (
+        <Pending />
+      ) : rows.length === 0 ? (
+        <Empty failed={false} what="identifications" />
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="min-w-full text-sm">
+            <thead className="text-left text-xs uppercase text-slate-500">
+              <tr>
+                <th className={TH}>Isolate / Query</th>
+                <th className={TH}>Top Match</th>
+                <th className={TH}>Confidence</th>
+                <th className={TH}>Traits</th>
+                <th className={TH}>Status</th>
+                <th className={TH}>Recorded</th>
+                <th className={TH}>Action</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {rows.map((run) => {
+                const restorable = Boolean(run.result);
+                const selected = activeId === run.id;
+                return (
+                  <tr key={run.id} className={selected ? 'bg-brand-50/40' : undefined}>
+                    <td className={`${TD} max-w-[200px] truncate font-medium text-ink`} title={run.query_name ?? undefined}>
+                      {run.query_name?.trim() || 'Unnamed isolate'}
+                    </td>
+                    <td className={`${TD} font-medium text-ink`}>
+                      {run.top_match ?? 'No confident match'}
+                    </td>
+                    <td className={`${TD} font-mono text-xs text-ink-soft`}>
+                      {typeof run.top_confidence === 'number'
+                        ? `${Math.round(run.top_confidence * 100)}%`
+                        : '—'}
+                    </td>
+                    <td className={`${TD} font-mono text-xs text-ink-soft`}>
+                      {run.traits_supplied.length}
+                    </td>
+                    <td className={TD}>
+                      <span
+                        className={
+                          run.status === 'ok'
+                            ? 'rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700'
+                            : 'rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800'
+                        }
+                      >
+                        {run.status ?? 'recorded'}
+                      </span>
+                    </td>
+                    <td className={`${TD} whitespace-nowrap text-xs text-ink-soft`}>
+                      {shortTime(run.created_at)}
+                    </td>
+                    <td className={TD}>
+                      {restorable ? (
+                        <button
+                          type="button"
+                          onClick={() => onSelect(run)}
+                          className="rounded-full bg-surface px-3 py-1 text-xs font-semibold text-brand-700 transition hover:bg-brand-50"
+                        >
+                          {selected ? 'Loaded' : 'Open'}
+                        </button>
+                      ) : (
+                        <span className="text-xs text-ink-soft">Summary only</span>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>

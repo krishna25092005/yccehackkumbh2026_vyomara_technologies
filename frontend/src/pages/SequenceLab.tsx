@@ -36,6 +36,10 @@ export default function SequenceLab() {
   const selected = mutations.find((m) => m.id === selectedMutationId) ?? mutations[0];
 
   useEffect(() => {
+    setDraft(rawFasta);
+  }, [rawFasta]);
+
+  useEffect(() => {
     if (!backendOnline) return;
     let active = true;
     void Promise.all([fetchBackendPdbText('6M0J'), fetchBackend3DmolHeatmap('6M0J')])

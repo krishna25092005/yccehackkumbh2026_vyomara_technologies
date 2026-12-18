@@ -171,3 +171,37 @@ def test_visualization_evaluation_and_report_endpoints() -> None:
     r_ev = client.get("/api/v1/evidence?limit=10")
     assert r_ev.status_code == 200
     assert r_ev.json()["count"] >= 1
+
+
+def test_pathogen_identification_and_history_persistence() -> None:
+    payload = {
+        "name": "Test Henipavirus Isolate",
+        "family": "Paramyxoviridae",
+        "genome_type": "ssRNA-",
+        "envelope": "enveloped",
+        "primary_receptor": "EFNB2",
+        "replication_site": "cytoplasm",
+        "entry_route": "respiratory",
+        "transmission_mode": "contact",
+        "host_reservoir": "bat",
+        "genome_length_kb": 18.2,
+        "r0": 0.5,
+        "incubation_days": 9.0,
+    }
+    r_id = client.post("/api/v1/pathogens/identify", json=payload)
+    assert r_id.status_code == 200
+    body = r_id.json()
+    assert body["status"] == "ok"
+    assert body["matches"][0]["id"] == "nipah"
+    ident_id = body.get("identification_id")
+    assert ident_id
+
+    r_hist = client.get("/api/v1/pathogens/history?limit=10")
+    assert r_hist.status_code == 200
+    runs = r_hist.json()["runs"]
+    matched = next((row for row in runs if row["id"] == ident_id), None)
+    assert matched is not None
+    assert matched["query_name"] == "Test Henipavirus Isolate"
+    assert matched["top_match"] == "Nipah virus"
+    assert matched["input"]["primary_receptor"] == "EFNB2"
+    assert matched["result"]["matches"][0]["id"] == "nipah"
