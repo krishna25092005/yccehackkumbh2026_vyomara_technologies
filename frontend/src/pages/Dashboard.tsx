@@ -23,7 +23,6 @@ import {
   YAxis,
 } from 'recharts';
 import { Button, Card, PageHeader, StatCard } from '@/components/ui';
-import { Reserved3DSlot } from '@/components/Reserved3DSlot';
 import { HumanTwin } from '@/components/three/HumanTwin';
 import { LayerPanel } from '@/components/three/LayerPanel';
 import { solveCoupledOrganOde } from '@/lib/odeEngine';
@@ -186,7 +185,7 @@ export default function Dashboard() {
           </div>
         </Card>
 
-        {/* Empty Reserved 3D Protein Slot + Mutation Triage */}
+        {/* Protein & PubChem Reference Shortcut + Mutation Triage */}
         <Card
           title="Molecular Escape & Decoy Gate"
           actions={
@@ -195,11 +194,36 @@ export default function Dashboard() {
             </Link>
           }
         >
-          <Reserved3DSlot
-            slotId="dashboard-protein-3d"
-            label="Reserved 3D Protein Escape Heatmap Canvas"
-            className="h-[170px]"
-          />
+          <div className="flex flex-col justify-between rounded-2xl border border-brand-600/15 bg-gradient-to-br from-slate-900 to-brand-950 p-4 text-white">
+            <div className="flex items-center justify-between gap-2">
+              <span className="rounded-full bg-white/15 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider">
+                3Dmol &amp; PubChem Ready
+              </span>
+              {selectedMutation && (
+                <span className="font-mono text-xs font-semibold text-sky-300">
+                  {selectedMutation.mutationCode} · site {selectedMutation.position}
+                </span>
+              )}
+            </div>
+            <p className="mt-2.5 text-xs leading-relaxed text-white/80">
+              Inspect PubChem 3D small-molecule conformers, chemical descriptors, and RCSB PDB{' '}
+              <span className="font-mono text-white">6M0J / 6VXX</span> escape heatmaps.
+            </p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <Link
+                to="/app/references"
+                className="rounded-full bg-white px-3 py-1.5 text-[11px] font-semibold text-ink transition hover:bg-brand-50"
+              >
+                Open References &amp; 3D
+              </Link>
+              <Link
+                to="/app/sequence-lab"
+                className="rounded-full bg-white/15 px-3 py-1.5 text-[11px] font-semibold text-white transition hover:bg-white/25"
+              >
+                View Mutation 3D
+              </Link>
+            </div>
+          </div>
           <div className="mt-4 max-h-[250px] space-y-2 lg:max-h-[660px] overflow-y-auto pr-1">
             {mutations.map((m) => (
               <button

@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { Card, PageHeader } from '@/components/ui';
 import { HumanTwin } from '@/components/three/HumanTwin';
@@ -21,11 +22,42 @@ export default function OrganExplorer() {
     applyAnatomyPreset,
     evidenceTimelineYear,
     setEvidenceTimelineYear,
+    backendTropism,
   } = useOpasStore();
 
-  const activeOrgan = ORGAN_PROFILES.find((o) => o.id === selectedOrgan) ?? ORGAN_PROFILES[1];
+  // Prefer the backend's measured expression over the bundled table. The
+  // bundled profiles still supply the anatomy copy, which the API does not
+  // carry, and stand in entirely when the backend is unreachable.
+  const profiles = useMemo(() => {
+    const live = backendTropism?.organs;
+    if (!live?.length) return ORGAN_PROFILES;
 
-  const chartData = ORGAN_PROFILES.map((o) => ({
+    const byOrgan = new Map(live.map((o) => [o.organ, o]));
+    return ORGAN_PROFILES.map((profile) => {
+      const organ = byOrgan.get(profile.id);
+      if (!organ) return profile;
+
+      const expression = { ...profile.receptors };
+      for (const receptor of organ.receptor_breakdown) {
+        if (receptor.gene_symbol in expression) {
+          const key = receptor.gene_symbol as keyof typeof expression;
+          expression[key] = Math.round(receptor.normalized_expression * 100);
+        }
+      }
+
+      return {
+        ...profile,
+        receptors: expression,
+        baselineTropism: organ.tropism_entry_index,
+        dataSource: 'HPA consensus + GTEx v8 (live)',
+        clinicalContextNote: organ.primary_role || profile.clinicalContextNote,
+      };
+    });
+  }, [backendTropism]);
+
+  const activeOrgan = profiles.find((o) => o.id === selectedOrgan) ?? profiles[1];
+
+  const chartData = profiles.map((o) => ({
     organ: o.name.split(' ')[0],
     ACE2: o.receptors.ACE2,
     TMPRSS2: o.receptors.TMPRSS2,
@@ -92,7 +124,10 @@ export default function OrganExplorer() {
 
         <div className="space-y-4 lg:col-span-6">
           <Card title={`${activeOrgan.name} — ${activeOrgan.compartmentLabel}`}>
-            <p className="text-xs text-ink-soft">{activeOrgan.dataSource}</p>
+            <p className="text-xs text-ink-soft">
+              {activeOrgan.dataSource} · tropism entry index{' '}
+              <span className="font-semibold text-ink">{activeOrgan.baselineTropism.toFixed(3)}</span>
+            </p>
             <p className="mt-2 text-sm leading-relaxed text-ink">{activeOrgan.clinicalContextNote}</p>
             <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
               {Object.entries(activeOrgan.receptors).map(([rec, val]) => (

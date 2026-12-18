@@ -3,6 +3,7 @@ import { Link, NavLink, Outlet } from 'react-router-dom';
 import {
   Activity,
   BarChart3,
+  BookOpen,
   Dna,
   FlaskConical,
   HeartPulse,
@@ -28,6 +29,7 @@ export const OPAS_NAV: NavItem[] = [
   { to: '/app/organ-explorer', label: 'Organ Explorer', icon: <HeartPulse className="h-4 w-4" /> },
   { to: '/app/simulation-lab', label: 'ODE Simulation', icon: <Activity className="h-4 w-4" /> },
   { to: '/app/evaluation', label: 'Temporal Audit', icon: <ShieldCheck className="h-4 w-4" /> },
+  { to: '/app/references', label: 'References', icon: <BookOpen className="h-4 w-4" /> },
 ];
 
 export function Logo({ className, light }: { className?: string; light?: boolean }) {
@@ -106,8 +108,7 @@ function SignedInBadge() {
 }
 
 export function OpasLayout() {
-  const { cutoffDate, mutations, backendOnline, backendLabel, checkBackendHealth } = useOpasStore();
-  const threatCount = mutations.filter((m) => m.tier === 'THREAT').length;
+  const checkBackendHealth = useOpasStore((s) => s.checkBackendHealth);
 
   useEffect(() => {
     void checkBackendHealth();
@@ -160,19 +161,6 @@ export function OpasLayout() {
             </span>
 
             <div className="flex shrink-0 items-center gap-2">
-              <span
-                className={cn(
-                  'hidden rounded-full px-3 py-1.5 text-xs font-semibold ring-1 sm:inline-flex',
-                  backendOnline
-                    ? 'bg-emerald-50 text-emerald-700 ring-emerald-200'
-                    : 'bg-amber-50 text-amber-800 ring-amber-200',
-                )}
-              >
-                {backendLabel} · Cutoff {cutoffDate}
-              </span>
-              <span className="rounded-full bg-white px-3 py-1.5 text-xs font-semibold text-ink shadow-soft">
-                {threatCount} Threats Active
-              </span>
               <Link
                 to="/app/sequence-lab"
                 className="inline-flex items-center gap-1.5 rounded-full bg-brand-600 px-3.5 py-2 text-xs font-semibold text-white shadow-[0_8px_20px_-8px_rgba(52,91,214,0.6)] transition hover:bg-brand-700"

@@ -1,7 +1,13 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { RotateCcw, Upload } from 'lucide-react';
 import { Button, Card, PageHeader, Textarea } from '@/components/ui';
-import { Reserved3DSlot } from '@/components/Reserved3DSlot';
+import { Protein3DmolViewer } from '@/components/Protein3DmolViewer';
+import {
+  fetchBackend3DmolHeatmap,
+  fetchBackendPdbText,
+  type BackendThreeDmolHeatmap,
+} from '@/lib/api';
 import { useOpasStore } from '@/store/useOpasStore';
 
 export default function SequenceLab() {
@@ -9,6 +15,7 @@ export default function SequenceLab() {
   const {
     pathogenMode,
     setPathogenMode,
+    backendOnline,
     isAnalyzing,
     rawFasta,
     fastaError,
@@ -22,7 +29,24 @@ export default function SequenceLab() {
   } = useOpasStore();
 
   const [draft, setDraft] = useState(rawFasta);
+  const [pdbText, setPdbText] = useState<string | null>(null);
+  const [heatmap, setHeatmap] = useState<BackendThreeDmolHeatmap | null>(null);
   const selected = mutations.find((m) => m.id === selectedMutationId) ?? mutations[0];
+
+  useEffect(() => {
+    if (!backendOnline) return;
+    let active = true;
+    void Promise.all([fetchBackendPdbText('6M0J'), fetchBackend3DmolHeatmap('6M0J')])
+      .then(([pdb, map]) => {
+        if (!active) return;
+        setPdbText(pdb);
+        setHeatmap(map);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [backendOnline]);
   const threatCount = mutations.filter((m) => m.tier === 'THREAT').length;
   const uncertainCount = mutations.filter((m) => m.tier === 'UNCERTAIN').length;
   const decoyCount = mutations.filter((m) => m.tier === 'DECOY').length;
@@ -182,11 +206,35 @@ export default function SequenceLab() {
                     </div>
                   ))}
                 </div>
-                <Reserved3DSlot
-                  slotId="sequence-lab-protein-3d"
-                  label="Reserved 3D Protein Escape Heatmap Canvas"
-                  className="h-[220px]"
-                />
+                {pdbText && heatmap && !selected.sequenceId.toUpperCase().includes('BAC') ? (
+                  <Protein3DmolViewer
+                    pdbText={pdbText}
+                    heatmap={heatmap}
+                    colorMode="escape"
+                    highlightSite={selected.position > 0 ? selected.position : null}
+                    highlightLabel={selected.mutationCode}
+                    heightClass="h-[240px]"
+                  />
+                ) : (
+                  <div className="flex h-[240px] flex-col items-center justify-center rounded-2xl border border-black/[0.06] bg-surface-2 p-4 text-center">
+                    <p className="text-xs font-semibold text-ink">
+                      {selected.sequenceId.toUpperCase().includes('BAC')
+                        ? 'Bacterial AMR Locus Selected'
+                        : '3D Protein Context'}
+                    </p>
+                    <p className="mt-1 max-w-xs text-[11px] leading-relaxed text-ink-soft">
+                      {selected.sequenceId.toUpperCase().includes('BAC')
+                        ? '6M0J represents SARS-CoV-2 Spike RBD. Inspect antibiotic small-molecule 3D conformers on PubChem in References.'
+                        : 'Connect to the backend API to render the interactive 6M0J 3Dmol escape heatmap.'}
+                    </p>
+                    <Link
+                      to="/app/references"
+                      className="mt-3 rounded-full bg-brand-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-brand-700"
+                    >
+                      Open References &amp; 3D Structures
+                    </Link>
+                  </div>
+                )}
               </div>
             </Card>
           )}

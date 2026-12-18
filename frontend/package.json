@@ -16,6 +16,7 @@
     "@react-three/drei": "^9.122.0",
     "@react-three/fiber": "^8.18.0",
     "@supabase/supabase-js": "^2.120.1",
+    "3dmol": "^3.0.0",
     "clsx": "^2.1.1",
     "lucide-react": "^0.468.0",
     "motion": "^12.4.7",

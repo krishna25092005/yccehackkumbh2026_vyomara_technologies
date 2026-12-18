@@ -74,8 +74,34 @@ export interface BackendSimulationResponse {
   };
 }
 
+export interface BackendRandomBaseline {
+  auroc_mean: number;
+  auroc_std: number;
+  auprc_baseline: number;
+  recall_at_top_15pct?: number;
+  [key: string]: unknown;
+}
+
+/** One holdout's scores, alongside the random baseline it is judged against. */
+export interface BackendBenchmark {
+  n_samples?: number;
+  n_positives?: number;
+  n_negatives?: number;
+  auroc?: number;
+  auprc?: number;
+  recall_at_0_5?: number;
+  recall_at_top_15pct?: number;
+  random_baseline?: BackendRandomBaseline;
+  auroc_gain_over_random?: number;
+  recall_gain_over_random?: number;
+  [key: string]: unknown;
+}
+
 export interface BackendEvaluationMetrics {
   temporal_cutoff_date: string;
+  esm2_model?: string;
+  feature_count?: number;
+  benchmarks?: Record<string, BackendBenchmark>;
   models?: Array<Record<string, unknown>>;
   leakage_audits?: Record<string, unknown>;
   biontech_voc_neutralization_evidence?: Array<Record<string, unknown>>;
@@ -85,7 +111,7 @@ export interface BackendEvaluationMetrics {
 const API_BASE = import.meta.env.VITE_API_BASE_URL || '/api/v1';
 const TOKEN_KEY = 'pathoscope_jwt';
 
-async function requestJson<T>(path: string, init?: RequestInit, timeoutMs = 15000): Promise<T> {
+async function requestRaw(path: string, init?: RequestInit, timeoutMs = 15000): Promise<Response> {
   const controller = new AbortController();
   const timer = window.setTimeout(() => controller.abort(), timeoutMs);
   try {
@@ -104,12 +130,28 @@ async function requestJson<T>(path: string, init?: RequestInit, timeoutMs = 1500
     });
     if (!res.ok) {
       const text = await res.text();
+      try {
+        const parsed = JSON.parse(text) as { detail?: string };
+        if (parsed.detail) throw new Error(parsed.detail);
+      } catch (e) {
+        if (e instanceof Error && !(e instanceof SyntaxError)) throw e;
+      }
       throw new Error(text || `HTTP ${res.status}`);
     }
-    return (await res.json()) as T;
+    return res;
   } finally {
     window.clearTimeout(timer);
   }
+}
+
+async function requestJson<T>(path: string, init?: RequestInit, timeoutMs = 15000): Promise<T> {
+  const res = await requestRaw(path, init, timeoutMs);
+  return (await res.json()) as T;
+}
+
+async function requestText(path: string, init?: RequestInit, timeoutMs = 25000): Promise<string> {
+  const res = await requestRaw(path, init, timeoutMs);
+  return res.text();
 }
 
 export async function fetchBackendHealth(): Promise<BackendHealth> {
@@ -155,15 +197,12 @@ export async function postAnalyzeSampleBlindFasta(neutralizationRate = 0.35): Pr
 export async function fetchBackendOrganTropism(
   pathogenProfile = 'sars_cov_2_spike',
   receptorAffinity = 1.0,
-) {
-  return requestJson<{
-    organs: Array<{
-      organ: string;
-      tropism_entry_index: number;
-      dominant_receptors: string[];
-      receptor_breakdown: Array<{ gene_symbol: string; normalized_expression: number; source: string }>;
-    }>;
-  }>(`/tropism/organs?pathogen_profile=${encodeURIComponent(pathogenProfile)}&receptor_affinity=${receptorAffinity}`);
+): Promise<BackendTropismResponse> {
+  return requestJson<BackendTropismResponse>(
+    `/tropism/organs?pathogen_profile=${encodeURIComponent(pathogenProfile)}&receptor_affinity=${receptorAffinity}`,
+    undefined,
+    25000,
+  );
 }
 
 export async function postRunBackendSimulation(params: {
@@ -200,8 +239,70 @@ export async function fetchBackendLeakageAudit(): Promise<Record<string, unknown
   return requestJson<Record<string, unknown>>('/evaluation/leakage-audit');
 }
 
-export async function fetchBackendConservedTargets(topN = 8): Promise<Record<string, unknown>> {
-  return requestJson<Record<string, unknown>>(`/vulnerability/targets?top_n=${topN}`);
+// ---------------------------------------------------------------------------
+// Organ tropism
+// ---------------------------------------------------------------------------
+
+export interface BackendReceptorContribution {
+  gene_symbol: string;
+  weight: number;
+  normalized_expression: number;
+  effective_contribution: number;
+  hpa_consensus_mean_ntpm?: number | null;
+  gtex_mean_ntpm?: number | null;
+  hpa_ihc_max_score?: number | null;
+}
+
+export interface BackendOrganTropism {
+  organ: string;
+  label: string;
+  position_xyz: [number, number, number];
+  primary_role: string;
+  raw_receptor_score: number;
+  physiological_barrier_factor: number;
+  /** The modelled share of entry this organ takes, 0..1. */
+  tropism_entry_index: number;
+  dominant_receptors: string[];
+  receptor_breakdown: BackendReceptorContribution[];
+}
+
+export interface BackendTropismResponse {
+  pathogen_profile: string;
+  receptor_affinity_multiplier: number;
+  furin_cleavage_multiplier: number;
+  receptor_weights: Record<string, number>;
+  organs: BackendOrganTropism[];
+}
+
+// ---------------------------------------------------------------------------
+// Conserved vulnerability targets
+// ---------------------------------------------------------------------------
+
+export interface BackendTargetRegion {
+  start_site: number;
+  end_site: number;
+  domain: string;
+  motif_sequence: string;
+  vulnerability_score: number;
+  adjusted_score: number;
+  conservation_score: number;
+  mean_predicted_escape: number;
+  mutation_constraint_score: number;
+  pre_cutoff_gisaid_mutations: number;
+  post_cutoff_omicron_hits: number;
+  user_mutated_positions: number[];
+  is_intact_in_uploaded_isolate: boolean;
+  mechanism_rationale: string;
+}
+
+export interface BackendVulnerabilityResponse {
+  target_regions: BackendTargetRegion[];
+  orthogonal_combinations?: Array<Record<string, unknown>>;
+  retrospective_validation?: Record<string, unknown>;
+}
+
+export async function fetchBackendConservedTargets(topN = 8): Promise<BackendVulnerabilityResponse> {
+  return requestJson<BackendVulnerabilityResponse>(`/vulnerability/targets?top_n=${topN}`, undefined, 30000);
 }
 
 export function getBackendEvalReportDownloadUrl(): string {
@@ -248,4 +349,204 @@ export interface AuthMeResponse {
 /** Ask the backend who it believes the bearer token belongs to. */
 export async function fetchAuthMe(): Promise<AuthMeResponse> {
   return requestJson<AuthMeResponse>('/auth/me');
+}
+
+// ---------------------------------------------------------------------------
+// PubChem Compound Reference & 3D Conformers
+// ---------------------------------------------------------------------------
+
+export interface BackendCompoundRecord {
+  compound_id: number;
+  name: string;
+  iupac_name: string | null;
+  molecular_formula: string | null;
+  molecular_weight: number | null;
+  smiles: string | null;
+  connectivity_smiles: string | null;
+  inchi_key: string | null;
+  xlogp: number | null;
+  tpsa: number | null;
+  charge: number | null;
+  hbond_donors: number | null;
+  hbond_acceptors: number | null;
+  rotatable_bonds: number | null;
+  heavy_atoms: number | null;
+  synonyms: string[];
+  conformer_sdf?: string | null;
+  conformer_available: boolean;
+  conformer_note: string | null;
+  source: string;
+}
+
+export interface BackendCompoundSearchMatch {
+  compound_id: number;
+  molecular_formula: string | null;
+  molecular_weight: number | null;
+  inchi_key: string | null;
+}
+
+export async function resolveBackendCompound(
+  query: string,
+  includeConformer = true,
+): Promise<BackendCompoundRecord> {
+  return requestJson<BackendCompoundRecord>(
+    `/compounds/resolve?query=${encodeURIComponent(query)}&include_conformer=${includeConformer}`,
+    undefined,
+    25000,
+  );
+}
+
+export async function searchBackendCompounds(
+  query: string,
+  limit = 8,
+): Promise<{ count: number; matches: BackendCompoundSearchMatch[] }> {
+  return requestJson<{ count: number; matches: BackendCompoundSearchMatch[] }>(
+    `/compounds/search?query=${encodeURIComponent(query)}&limit=${limit}`,
+    undefined,
+    20000,
+  );
+}
+
+export async function fetchBackendCompoundConformer(compoundId: number): Promise<string> {
+  return requestText(`/compounds/${compoundId}/conformer`, undefined, 25000);
+}
+
+// ---------------------------------------------------------------------------
+// 3Dmol Protein Targets & BioNeMo NIM
+// ---------------------------------------------------------------------------
+
+export interface BackendThreeDmolResidue {
+  site: number;
+  wt: string;
+  domain: string;
+  chain: string;
+  escape_score: number;
+  conservation_score: number;
+  vulnerability_score: number;
+  is_ace2_contact: boolean;
+  ab_footprint_count: number;
+  is_user_mutated: boolean;
+  user_mutation: string | null;
+  color_escape: string;
+  color_vulnerability: string;
+}
+
+export interface BackendThreeDmolHeatmap {
+  pdb_id: string;
+  pdb_url: string;
+  target_chain: string;
+  residue_count: number;
+  user_mutated_sites: number[];
+  legend: {
+    escape_scale: Record<string, string>;
+    vulnerability_scale: Record<string, string>;
+  };
+  residues: BackendThreeDmolResidue[];
+}
+
+export interface BackendBioNeMoStatus {
+  docking_enabled: boolean;
+  genmol_enabled: boolean;
+  [key: string]: unknown;
+}
+
+export interface BackendDiffDockPose {
+  rank: number;
+  pose_index: number;
+  confidence: number | null;
+  ligand_sdf: string;
+}
+
+export interface BackendDiffDockResponse {
+  target: {
+    pdb_id: string;
+    chain: string;
+    site_start: number | null;
+    site_end: number | null;
+    atom_lines_sent: number;
+  };
+  ligand: { label: string; file_type: string };
+  model: string;
+  status: string;
+  details: string;
+  pose_count: number;
+  best_confidence: number | null;
+  poses: BackendDiffDockPose[];
+}
+
+export interface BackendGenMolResponse {
+  model: string;
+  status: string;
+  scoring: string;
+  molecule_count: number;
+  molecules: { smiles: string; score: number | null }[];
+}
+
+export async function fetchBackend3DmolHeatmap(
+  pdbId: '6M0J' | '6VXX' = '6M0J',
+  jobId?: string | null,
+): Promise<BackendThreeDmolHeatmap> {
+  const qs = new URLSearchParams({ pdb_id: pdbId });
+  if (jobId) qs.set('job_id', jobId);
+  return requestJson<BackendThreeDmolHeatmap>(`/visualization/3dmol?${qs.toString()}`, undefined, 25000);
+}
+
+export async function fetchBackendPdbText(pdbId: '6M0J' | '6VXX' = '6M0J'): Promise<string> {
+  return requestText(`/visualization/pdb/${pdbId}`, undefined, 30000);
+}
+
+export async function fetchBackendBioNeMoStatus(): Promise<BackendBioNeMoStatus> {
+  return requestJson<BackendBioNeMoStatus>('/bionemo/status', undefined, 10000);
+}
+
+export async function postRunBackendDiffDock(payload: {
+  pdb_id: '6M0J' | '6VXX';
+  site_start?: number;
+  site_end?: number;
+  ligand?: string;
+  ligand_preset?: 'nirmatrelvir' | 'camostat' | 'aspirin_control';
+  ligand_file_type?: 'txt' | 'sdf' | 'mol2';
+  num_poses?: number;
+}): Promise<BackendDiffDockResponse> {
+  return requestJson<BackendDiffDockResponse>(
+    '/bionemo/diffdock',
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    },
+    60000,
+  );
+}
+
+export async function postRunBackendGenMol(payload: {
+  smiles: string;
+  num_molecules?: number;
+  scoring?: 'QED' | 'LogP';
+}): Promise<BackendGenMolResponse> {
+  return requestJson<BackendGenMolResponse>(
+    '/bionemo/genmol',
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    },
+    45000,
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Data Provenance & External References
+// ---------------------------------------------------------------------------
+
+export interface BackendDataSource {
+  category: string;
+  name: string;
+  detail: string;
+  url: string;
+  licence: string;
+}
+
+export async function fetchBackendDataSources(): Promise<{ count: number; sources: BackendDataSource[] }> {
+  return requestJson<{ count: number; sources: BackendDataSource[] }>('/evaluation/data-sources');
 }

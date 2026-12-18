@@ -16,13 +16,17 @@ import {
 } from '@/lib/referenceData';
 import { parseAndAnalyzeFasta } from '@/lib/fastaParser';
 import {
+  fetchBackendConservedTargets,
   fetchBackendHealth,
+  fetchBackendOrganTropism,
   postAnalyzeFastaFile,
   postAnalyzeFastaText,
   postAnalyzeSampleBlindFasta,
   postRunBackendSimulation,
   type BackendFastaJobResponse,
   type BackendSimulationResponse,
+  type BackendTargetRegion,
+  type BackendTropismResponse,
 } from '@/lib/api';
 
 function mapBackendSimToSeries(res: BackendSimulationResponse): {
@@ -166,8 +170,12 @@ interface OpasState {
   spilloverMult: number;
   scrubHour: number;
   backendOde: { series: OdeTimePoint[]; summary: OdeSummaryMetrics } | null;
+  /** Live reference data; null means the bundled fallback is in use. */
+  backendTropism: BackendTropismResponse | null;
+  backendTargets: BackendTargetRegion[] | null;
 
   checkBackendHealth: () => Promise<void>;
+  loadBackendReference: () => Promise<void>;
   setPathogenMode: (mode: PathogenMode) => void;
   setSelectedOrgan: (organ: OrganId) => void;
   isolateOrgan: (organ: OrganId) => void;
@@ -214,17 +222,49 @@ export const useOpasStore = create<OpasState>((set, get) => ({
   spilloverMult: 1.0,
   scrubHour: 72,
   backendOde: null,
+  backendTropism: null,
+  backendTargets: null,
 
   checkBackendHealth: async () => {
     try {
       const h = await fetchBackendHealth();
+      const online = h.status === 'ok';
       set({
-        backendOnline: h.status === 'ok',
+        backendOnline: online,
         backendLabel: `FastAPI Connected (${h.db_backend})`,
         cutoffDate: h.temporal_cutoff_date || '2021-10-31',
       });
+      if (online) {
+        void get().loadBackendReference();
+        // Without this the simulation pages show the local engine's curves
+        // until the user first touches a control; solve once up front so what
+        // they land on already came from the backend.
+        void get().syncBackendOde();
+      }
     } catch {
       set({ backendOnline: false, backendLabel: 'Local Fallback Mode' });
+    }
+  },
+
+  /**
+   * Pull the reference data the backend computes -- organ tropism from HPA and
+   * GTEx expression, and conserved target regions scored from pre-cutoff data.
+   *
+   * Both are optional: the bundled tables in referenceData.ts stand in when the
+   * backend is unreachable, so the workspace still demonstrates without it.
+   * Each call is settled independently so one slow endpoint cannot deny the
+   * other's result.
+   */
+  loadBackendReference: async () => {
+    const [tropism, targets] = await Promise.allSettled([
+      fetchBackendOrganTropism('sars_cov_2_spike', get().affinityMult),
+      fetchBackendConservedTargets(8),
+    ]);
+    if (tropism.status === 'fulfilled') {
+      set({ backendTropism: tropism.value });
+    }
+    if (targets.status === 'fulfilled') {
+      set({ backendTargets: targets.value.target_regions ?? null });
     }
   },
 
