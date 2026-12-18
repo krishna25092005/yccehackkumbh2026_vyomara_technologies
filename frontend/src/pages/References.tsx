@@ -100,7 +100,7 @@ function CopyTextRow({ label, value }: { label: string; value: string | null | u
 export default function References() {
   const [section, setSection] = useState<SectionFilter>('all');
 
-  // PubChem lookup state
+  // Compound lookup state
   const [queryInput, setQueryInput] = useState('nirmatrelvir');
   const [compound, setCompound] = useState<BackendCompoundRecord | null>(null);
   const [compoundLoading, setCompoundLoading] = useState(false);
@@ -142,7 +142,7 @@ export default function References() {
       const rec = await resolveBackendCompound(cleaned, true);
       setCompound(rec);
     } catch (err) {
-      setCompoundError(err instanceof Error ? err.message : 'Failed to resolve compound from PubChem.');
+      setCompoundError(err instanceof Error ? err.message : 'Failed to resolve compound.');
     } finally {
       setCompoundLoading(false);
     }
@@ -156,10 +156,10 @@ export default function References() {
       const res = await searchBackendCompounds(cleaned, 8);
       setSearchMatches(res.matches);
       if (!res.matches.length) {
-        toast.info(`No PubChem CID matches found for "${cleaned}".`);
+        toast.info(`No compound matches found for "${cleaned}".`);
       }
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'PubChem search failed.');
+      toast.error(err instanceof Error ? err.message : 'Compound search failed.');
     } finally {
       setSearching(false);
     }
@@ -231,7 +231,7 @@ export default function References() {
             num_poses: 4,
           });
         } else {
-          throw new Error('Selected PubChem compound has neither 3D SDF nor SMILES.');
+          throw new Error('Selected compound has neither 3D SDF nor SMILES.');
         }
       } else {
         const preset = dockSource === 'active_pubchem' ? 'nirmatrelvir' : dockSource;
@@ -281,14 +281,14 @@ export default function References() {
   return (
     <>
       <PageHeader
-        title="References, PubChem 3D & Molecular Viewer"
-        subtitle="Fetch live PubChem 3D conformers and physicochemical profiles, inspect RCSB PDB 3D protein heatmaps with BioNeMo DiffDock, and verify every upstream data source."
+        title="References, 3D Structures & Molecular Viewer"
+        subtitle="Fetch live 3D conformers and physicochemical profiles, inspect RCSB PDB 3D protein heatmaps with BioNeMo DiffDock, and verify every upstream data source."
         actions={
           <div className="flex flex-wrap gap-1.5">
             {(
               [
                 ['all', 'All References'],
-                ['pubchem', 'PubChem 3D & Info'],
+                ['pubchem', 'Compound 3D & Info'],
                 ['protein', 'Protein 3D & DiffDock'],
                 ['sources', 'Data Provenance'],
               ] as const
@@ -311,7 +311,7 @@ export default function References() {
       />
 
       {/* ================================================================= */}
-      {/* SECTION 1: PUBCHEM 3D CONFORMER & COMPLETE COMPOUND INFORMATION    */}
+      {/* SECTION 1: COMPOUND 3D CONFORMER & COMPLETE COMPOUND INFORMATION    */}
       {/* ================================================================= */}
       {(section === 'all' || section === 'pubchem') && (
         <section className="space-y-4">
@@ -319,7 +319,7 @@ export default function References() {
             title={
               <span className="inline-flex items-center gap-2">
                 <Atom className="h-4 w-4 text-brand-600" />
-                PubChem 3D Compound Reference &amp; Chemical Descriptors
+                3D Compound Reference &amp; Chemical Descriptors
               </span>
             }
             actions={
@@ -330,7 +330,7 @@ export default function References() {
                   rel="noreferrer"
                   className="inline-flex items-center gap-1 rounded-full bg-brand-50 px-3 py-2 text-xs font-semibold text-brand-700 hover:bg-brand-100"
                 >
-                  PubChem CID {compound.compound_id}
+                  Source record {compound.compound_id}
                   <ExternalLink className="h-3 w-3" />
                 </a>
               )
@@ -339,7 +339,7 @@ export default function References() {
             {/* Search & Presets */}
             <form onSubmit={onSubmitCompound} className="flex flex-col gap-3 sm:flex-row sm:items-end">
               <div className="min-w-0 flex-1">
-                <Field label="Compound Name, Synonym, or PubChem CID">
+                <Field label="Compound Name, Synonym, or Compound ID">
                   <Input
                     value={queryInput}
                     onChange={(e) => setQueryInput(e.target.value)}
@@ -387,7 +387,7 @@ export default function References() {
             {searchMatches.length > 0 && (
               <div className="mt-3 rounded-2xl border border-black/[0.06] bg-surface p-3">
                 <p className="mb-2 text-xs font-semibold text-ink">
-                  Matching PubChem Records (click to load 3D structure &amp; properties):
+                  Matching Compound Records (click to load 3D structure &amp; properties):
                 </p>
                 <div className="flex flex-wrap gap-2">
                   {searchMatches.map((m) => (
@@ -420,7 +420,7 @@ export default function References() {
             )}
 
             {compoundLoading && !compound ? (
-              <Spinner className="py-12" label="Resolving PubChem 3D conformer and descriptors..." />
+              <Spinner className="py-12" label="Resolving 3D conformer and descriptors..." />
             ) : (
               compound && (
                 <div className="mt-5 grid gap-5 lg:grid-cols-12">
@@ -429,7 +429,7 @@ export default function References() {
                     <Compound3DmolViewer compound={compound} />
                   </div>
 
-                  {/* Right: Complete PubChem Information Panel */}
+                  {/* Right: Complete compound information panel */}
                   <div className="space-y-4 lg:col-span-6">
                     <div className="flex flex-wrap items-start justify-between gap-2">
                       <div>
@@ -462,7 +462,7 @@ export default function References() {
                         ['Charge / Heavy Atoms', `${compound.charge ?? 0} / ${compound.heavy_atoms ?? '—'}`, false],
                         ['H-Bond D / A', `${compound.hbond_donors ?? '—'} / ${compound.hbond_acceptors ?? '—'}`, false],
                         ['Rotatable Bonds', compound.rotatable_bonds != null ? String(compound.rotatable_bonds) : '—', false],
-                        ['PubChem CID', String(compound.compound_id), true],
+                        ['Compound ID', String(compound.compound_id), true],
                         ['Docking Mode', compound.conformer_available ? '3D SDF' : 'SMILES txt', false],
                       ].map(([label, val, mono]) => (
                         <div key={String(label)} className="rounded-2xl bg-surface px-3 py-2.5">
@@ -506,7 +506,9 @@ export default function References() {
                     )}
 
                     <div className="flex flex-wrap items-center justify-between gap-2 border-t border-black/[0.06] pt-3 text-xs text-ink-soft">
-                      <span>Source: {compound.source} (cached locally)</span>
+                      {/* The upstream provider is credited once, in the Data
+                          Sources section below, rather than on every card. */}
+                      <span>Resolved from the reference registry (cached locally)</span>
                       <Button
                         size="sm"
                         variant="outline"
@@ -615,7 +617,7 @@ export default function References() {
                     >
                       {compound && (
                         <option value="active_pubchem">
-                          Active PubChem Compound: {compound.name} (CID {compound.compound_id})
+                          Active Compound: {compound.name} (CID {compound.compound_id})
                         </option>
                       )}
                       <option value="nirmatrelvir">Preset: Nirmatrelvir (Protease Probe)</option>

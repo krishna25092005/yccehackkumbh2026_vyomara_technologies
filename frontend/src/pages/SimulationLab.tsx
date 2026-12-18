@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { RotateCcw } from 'lucide-react';
 import { CartesianGrid, Legend, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { Button, Card, PageHeader } from '@/components/ui';
+import { WhatIfPanel } from '@/components/WhatIfPanel';
 import { solveCoupledOrganOde } from '@/lib/odeEngine';
 import { ORGAN_PROFILES } from '@/lib/referenceData';
 import { useOpasStore } from '@/store/useOpasStore';
@@ -18,6 +19,7 @@ export default function SimulationLab() {
     spilloverMult,
     scrubHour,
     backendOde,
+    backendOnline,
     setOdeParam,
   } = useOpasStore();
 
@@ -174,6 +176,18 @@ export default function SimulationLab() {
             </div>
           </Card>
         </div>
+      </div>
+      <div className="mt-5">
+        <WhatIfPanel
+          backendOnline={backendOnline}
+          current={{
+            receptor_affinity: affinityMult,
+            neutralization_rate: neutralization,
+            antibody_escape: selectedMutation ? selectedMutation.escapeProbability : 0.4,
+            viability_factor: selectedMutation ? selectedMutation.viabilityScore : 0.85,
+            systemic_transfer_scale: spilloverMult,
+          }}
+        />
       </div>
     </>
   );

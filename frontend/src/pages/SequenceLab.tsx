@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { RotateCcw, Upload } from 'lucide-react';
 import { Button, Card, PageHeader, Textarea } from '@/components/ui';
+import { AnalysisHistoryCard } from '@/components/BackendPanels';
 import { Protein3DmolViewer } from '@/components/Protein3DmolViewer';
 import {
   fetchBackend3DmolHeatmap,
@@ -26,6 +27,7 @@ export default function SequenceLab() {
     analyzeFastaFileUpload,
     runSampleStageTest,
     resetSampleFasta,
+    lastJobId,
   } = useOpasStore();
 
   const [draft, setDraft] = useState(rawFasta);
@@ -239,6 +241,10 @@ export default function SequenceLab() {
             </Card>
           )}
         </div>
+      </div>
+
+      <div className="mt-5">
+        <AnalysisHistoryCard backendOnline={backendOnline} refreshKey={lastJobId} />
       </div>
     </>
   );

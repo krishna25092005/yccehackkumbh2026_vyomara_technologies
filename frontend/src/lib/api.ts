@@ -551,3 +551,118 @@ export interface BackendDataSource {
 export async function fetchBackendDataSources(): Promise<{ count: number; sources: BackendDataSource[] }> {
   return requestJson<{ count: number; sources: BackendDataSource[] }>('/evaluation/data-sources');
 }
+
+// ---------------------------------------------------------------------------
+// Persistence: analysis history, audit trail, dataset provenance
+// ---------------------------------------------------------------------------
+
+export interface BackendAnalysisJob {
+  id: string;
+  user_id: string | null;
+  filename: string;
+  storage_path: string | null;
+  fasta_sha256: string | null;
+  record_count: number;
+  threat_count: number;
+  decoy_count: number;
+  non_viable_count: number;
+  status: string;
+  created_at: string;
+}
+
+/** Previously analysed FASTA submissions, newest first. */
+export async function fetchBackendAnalysisJobs(limit = 15): Promise<{ jobs: BackendAnalysisJob[] }> {
+  return requestJson<{ jobs: BackendAnalysisJob[] }>(`/sequences/jobs?limit=${limit}`);
+}
+
+export interface BackendAuditLog {
+  id: string;
+  event_type: string;
+  actor: string;
+  detail: Record<string, unknown> | null;
+  created_at: string;
+}
+
+/** Provenance and analysis events, as recorded by the backend. */
+export async function fetchBackendAuditLogs(limit = 25): Promise<{ logs: BackendAuditLog[] }> {
+  return requestJson<{ logs: BackendAuditLog[] }>(`/audit/logs?limit=${limit}`);
+}
+
+export interface BackendDataset {
+  id: string;
+  name: string;
+  source_url: string;
+  version: string | null;
+  temporal_cutoff_date: string | null;
+  sha256: string | null;
+  row_count: number | null;
+  metadata?: Record<string, unknown> | null;
+  created_at: string;
+}
+
+/** The curated datasets the models were built from. */
+export async function fetchBackendDatasets(): Promise<{ count: number; datasets: BackendDataset[] }> {
+  return requestJson<{ count: number; datasets: BackendDataset[] }>('/datasets');
+}
+
+// ---------------------------------------------------------------------------
+// What-if: run several parameter sets through the ODE in one call
+// ---------------------------------------------------------------------------
+
+export interface BackendOrganMetric {
+  peak_load: number;
+  time_to_peak_hours: number;
+  auc_load: number;
+  final_load: number;
+  [key: string]: unknown;
+}
+
+export interface BackendWhatIfScenario {
+  name: string;
+  parameters: Record<string, unknown>;
+  simulation: {
+    organ_metrics: Record<string, BackendOrganMetric>;
+    total_systemic_auc: number;
+    dominant_organ: string;
+    [key: string]: unknown;
+  };
+}
+
+export interface BackendWhatIfParams {
+  pathogen_profile?: string;
+  receptor_affinity: number;
+  antibody_escape: number;
+  neutralization_rate: number;
+  viability_factor: number;
+  systemic_transfer_scale: number;
+  horizon_hours?: number;
+}
+
+/** Solve several scenarios server-side so they share one integrator and grid. */
+export async function fetchBackendWhatIf(
+  scenarios: Array<{ name: string; params: BackendWhatIfParams }>,
+): Promise<{ scenario_count: number; scenarios: BackendWhatIfScenario[] }> {
+  return requestJson<{ scenario_count: number; scenarios: BackendWhatIfScenario[] }>(
+    '/simulation/what-if',
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        scenarios: scenarios.map((s) => ({
+          name: s.name,
+          params: {
+            pathogen_profile: s.params.pathogen_profile ?? 'sars_cov_2_spike',
+            receptor_affinity: s.params.receptor_affinity,
+            furin_cleavage_factor: 1.0,
+            antibody_escape: s.params.antibody_escape,
+            neutralization_rate: s.params.neutralization_rate,
+            viability_factor: s.params.viability_factor,
+            systemic_transfer_scale: s.params.systemic_transfer_scale,
+            horizon_hours: s.params.horizon_hours ?? 240,
+          },
+        })),
+      }),
+    },
+    60000,
+  );
+}

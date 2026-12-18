@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Download, Printer } from 'lucide-react';
 import { Bar, BarChart, CartesianGrid, Legend, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { Button, Card, PageHeader } from '@/components/ui';
+import { AuditTrailCard, DatasetProvenanceCard } from '@/components/BackendPanels';
 import {
   fetchBackendEvaluationMetrics,
   getBackendEvalReportDownloadUrl,
@@ -237,6 +238,11 @@ ${CONSERVED_VULNERABILITIES.map((v) => `- #${v.rank} ${v.siteLabel} (${v.residue
             )}
           </div>
         </Card>
+
+        <div className="grid gap-5 lg:grid-cols-2">
+          <AuditTrailCard backendOnline={backendOnline} />
+          <DatasetProvenanceCard backendOnline={backendOnline} />
+        </div>
 
         {backendOnline && (
           <Card

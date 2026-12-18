@@ -114,7 +114,7 @@ export function Compound3DmolViewer({
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `pubchem_cid_${compound.compound_id}_3d.sdf`;
+    a.download = `compound_cid_${compound.compound_id}_3d.sdf`;
     a.click();
     URL.revokeObjectURL(url);
   }
@@ -130,7 +130,7 @@ export function Compound3DmolViewer({
         <p className="mt-3 max-w-sm text-sm font-semibold">{compound.name}</p>
         <p className="mt-1.5 max-w-md text-xs leading-relaxed text-slate-300">
           {compound.conformer_note ||
-            'PubChem does not provide a precomputed 3D conformer SDF for this structure (common for large macrocycles). Chemical descriptors & SMILES are still loaded.'}
+            'No precomputed 3D conformer SDF is available for this structure (common for large macrocycles). Chemical descriptors & SMILES are still loaded.'}
         </p>
         {compound.smiles && (
           <code className="mt-3 max-w-full overflow-x-auto rounded-xl bg-white/10 px-3 py-2 font-mono text-[11px] text-sky-200">
@@ -152,7 +152,7 @@ export function Compound3DmolViewer({
 
         <div className="pointer-events-none absolute left-3.5 top-3.5 flex flex-wrap gap-1.5">
           <span className="rounded-full bg-white/15 px-3 py-1 text-[11px] font-semibold text-white backdrop-blur-md">
-            PubChem CID {compound.compound_id}
+            Compound ID {compound.compound_id}
           </span>
           <span className="rounded-full bg-emerald-500/25 px-3 py-1 text-[11px] font-semibold text-emerald-200 backdrop-blur-md">
             3D Conformer (SDF)
