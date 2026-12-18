@@ -1,6 +1,6 @@
 # EVAL_REPORT — PATHOSCOPE (MED-02)
 
-**Generated:** `2026-12-18T06:21:50.631677+00:00`  
+**Generated:** `2026-12-18T17:53:59.461936+00:00`  
 **Temporal Cutoff Date (Strict Holdout Boundary):** `2021-10-31`  
 **Protein Language Model:** `facebook/esm2_t6_8M_UR50D` (GPU-accelerated masked-marginal LLR + contextual embeddings)  
 **Feature Count:** `40` strictly pre-cutoff / sequence-intrinsic features  
@@ -27,21 +27,25 @@ All training labels, scalers, and feature selectors were strictly restricted to 
 
 | Metric | PATHOSCOPE Ensemble | Random Mutation Baseline (1,000 trials) | Gain Over Random |
 |---|---:|---:|---:|
-| **AUROC** | **0.8329** | 0.4998 ± 0.0304 | **+0.3331** |
-| **Recall @ Top 15%** | **0.6667** | 0.1489 | **+0.5178** |
-| **Recall @ 0.50** | **0.5862** | — | — |
-| **AUPRC** | **0.3821** | 0.0224 | **+0.3597** |
+| **AUROC** | **0.8362** | 0.4998 ± 0.0304 | **+0.3364** |
+| **Recall @ Top 10%** | **0.5632** | 0.1000 | **+0.4632** |
+| **Recall @ Top 15%** | **0.6782** | 0.1489 | **+0.5293** |
+| **Recall @ Top 20%** | **0.7241** | 0.1982 | **+0.5259** |
+| **Recall @ 0.50** | **0.6092** | — | — |
+| **AUPRC** | **0.3923** | 0.0224 | **+0.3699** |
 
 ### B. Post-Cutoff Bloom Lab DMS Antibody Escape Holdout (`N = 447` unseen RBD sites)
 Trained solely on `early 2020 infection` sera DMS; evaluated on unseen RBD sites against post-cutoff Delta/Breakthrough/vaccine sera (`mut_escape >= 0.10`).
 
 | Metric | PATHOSCOPE Ensemble | Random Mutation Baseline | Gain Over Random |
 |---|---:|---:|---:|
-| **AUROC** | **0.8062** | 0.4981 ± 0.0298 | **+0.3081** |
-| **Recall @ 0.50** | **0.7929** | — | — |
-| **Recall @ Top 20%** | **0.4786** | 0.1987 | **+0.2799** |
-| **F1 @ 0.50** | **0.6254** | — | — |
-| **AUPRC** | **0.6740** | 0.3132 | **+0.3608** |
+| **AUROC** | **0.8107** | 0.4981 ± 0.0298 | **+0.3126** |
+| **Recall @ 0.50** | **0.7857** | — | — |
+| **Recall @ Top 10%** | **0.2571** | 0.1004 | **+0.1567** |
+| **Recall @ Top 15%** | **0.3786** | 0.1496 | **+0.2290** |
+| **Recall @ Top 20%** | **0.4929** | 0.1987 | **+0.2942** |
+| **F1 @ 0.50** | **0.6197** | — | — |
+| **AUPRC** | **0.6817** | 0.3132 | **+0.3685** |
 
 ### C. Biophysical Viability & Receptor Affinity Generalization (`N = 773` unseen Starr 2020 RBD sites)
 - **Viable vs Lethal Folding AUROC:** `0.8414`
@@ -50,6 +54,8 @@ Trained solely on `early 2020 infection` sera DMS; evaluated on unseen RBD sites
 
 ### D. Bacterial AMR Point-Mutation Holdout (NCBI NDARO, unseen protein-group split, `N = 87`)
 - **AUROC:** `0.7143` vs Random Baseline `0.4960` (**+0.2183**)
+- **Recall @ Top 10%:** `0.1613` vs Random `0.1015` (**+0.0598**)
+- **Recall @ Top 20%:** `0.2903` vs Random `0.1940` (**+0.0963**)
 - **Recall @ Top 25%:** `0.3871` vs Random `0.2494` (**+0.1377**)
 
 ---
@@ -60,10 +66,10 @@ Verified on `backend/data/curated/sample_blind_test.fasta` (opaque headers; scor
 
 | Record ID | Pathogen Match | Classification | Escape / AMR Risk | Viability | Affinity Mult |
 |---|---|---|---:|---:|---:|
-| `SAMPLE_ALPHA_01` | `sars_cov_2_spike` | `threat` | 0.9900 | 0.9008 | 1.2036x |
-| `SAMPLE_ALPHA_02` | `sars_cov_2_spike` | `threat` | 0.9827 | 0.8974 | 1.0177x |
+| `SAMPLE_ALPHA_01` | `sars_cov_2_spike` | `threat` | 0.9900 | 0.8683 | 1.0542x |
+| `SAMPLE_ALPHA_02` | `sars_cov_2_spike` | `threat` | 0.9670 | 0.8663 | 1.0050x |
 | `SAMPLE_BETA_03` | `sars_cov_2_spike` | `neutral_decoy` | 0.0200 | 0.9800 | 1.0000x |
-| `SAMPLE_BETA_04` | `sars_cov_2_spike` | `neutral_decoy` | 0.0846 | 0.8839 | 1.0000x |
+| `SAMPLE_BETA_04` | `sars_cov_2_spike` | `neutral_decoy` | 0.0462 | 0.7684 | 1.0000x |
 | `SAMPLE_GAMMA_05` | `sars_cov_2_spike` | `non_viable` | 0.0500 | 0.0400 | 0.2500x |
 | `SAMPLE_BAC_06` | `bacterial_amr` | `threat` | 0.9533 | 0.9000 | 1.0000x |
 | `SAMPLE_BAC_07` | `bacterial_amr` | `neutral_decoy` | 0.0300 | 0.9500 | 1.0000x |
@@ -84,16 +90,16 @@ Solved via `scipy.integrate.solve_ivp` (`RK45`, 168h horizon) across `nasal`, `l
 
 ## 5. Conserved Low-Escape Vulnerability Targets
 
-Top-20% conserved vulnerability sites exhibited **0.0118** Omicron mutation hit rate vs **0.0354** on non-conserved sites (and **53197.2** vs **159910.1** post-cutoff GISAID mutation count).
+Top-20% conserved vulnerability sites exhibited **0.0118** Omicron mutation hit rate vs **0.0354** on non-conserved sites (and **61616.2** vs **157801.2** post-cutoff GISAID mutation count).
 
 | Domain | Site Range | Conserved Motif | Vulnerability | Conservation | Mean Pred Escape |
 |---|---|---|---:|---:|---:|
-| `HR1` | `961-975` | `TLVKQLSSNFGAISS` | 0.6280 | 0.5356 | 0.0034 |
-| `S2_Linker` | `991-1005` | `VQIDRLITGRLQSLQ` | 0.6224 | 0.5189 | 0.0023 |
-| `HR2` | `1181-1195` | `KEIDRLNEVAKNLNE` | 0.5837 | 0.4067 | 0.0053 |
-| `FP` | `796-810` | `DFGGFNFSQILPDPS` | 0.5583 | 0.3790 | 0.0031 |
-| `RBD_Core` | `421-435` | `YNYKLPDDFTGCVIA` | 0.5369 | 0.4249 | 0.3842 |
-| `SD1_SD2` | `586-600` | `DITPCSFGGVSVITP` | 0.5054 | 0.4373 | 0.0070 |
+| `HR1` | `961-975` | `TLVKQLSSNFGAISS` | 0.6322 | 0.5356 | 0.0034 |
+| `S2_Linker` | `991-1005` | `VQIDRLITGRLQSLQ` | 0.6243 | 0.5189 | 0.0023 |
+| `HR2` | `1181-1195` | `KEIDRLNEVAKNLNE` | 0.5870 | 0.4067 | 0.0053 |
+| `FP` | `796-810` | `DFGGFNFSQILPDPS` | 0.5592 | 0.3790 | 0.0031 |
+| `RBD_Core` | `421-435` | `YNYKLPDDFTGCVIA` | 0.5372 | 0.4249 | 0.3824 |
+| `SD1_SD2` | `586-600` | `DITPCSFGGVSVITP` | 0.5061 | 0.4373 | 0.0072 |
 
 ---
 
@@ -101,18 +107,18 @@ Top-20% conserved vulnerability sites exhibited **0.0118** Omicron mutation hit 
 
 | Feature | Importance |
 |---|---:|
-| `is_s2` | 0.3857 |
-| `site_norm` | 0.1430 |
-| `is_furin` | 0.0679 |
-| `is_ntd` | 0.0517 |
-| `esm2_pca_0` | 0.0279 |
-| `ab_footprint_count` | 0.0238 |
-| `blsm62_diff` | 0.0227 |
-| `is_rbd` | 0.0210 |
-| `ab_footprint_fraction` | 0.0184 |
-| `accessibility_wcn` | 0.0166 |
-| `fitness_eve` | 0.0135 |
-| `ace2_dist_clamped` | 0.0123 |
+| `is_s2` | 0.3695 |
+| `site_norm` | 0.1567 |
+| `is_furin` | 0.0733 |
+| `ab_footprint_count` | 0.0269 |
+| `esm2_pca_0` | 0.0269 |
+| `is_rbm` | 0.0257 |
+| `is_ntd` | 0.0241 |
+| `blsm62_diff` | 0.0234 |
+| `is_rbd` | 0.0192 |
+| `accessibility_wcn` | 0.0160 |
+| `fitness_eve` | 0.0138 |
+| `ab_footprint_fraction` | 0.0135 |
 
 ---
 
