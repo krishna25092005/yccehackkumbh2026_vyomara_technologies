@@ -61,7 +61,7 @@ export default function OrganExplorer() {
           title="7-Level Human Digital Twin"
           className="lg:col-span-6"
           actions={
-            <div className="flex gap-1.5">
+            <div className="flex flex-wrap items-center gap-1.5">
               {(
                 [
                   ['clinical_focus', 'Clinical'],
@@ -74,7 +74,7 @@ export default function OrganExplorer() {
                   key={key}
                   type="button"
                   onClick={() => applyAnatomyPreset(key)}
-                  className={`rounded-full px-3 py-1 text-xs font-medium ${
+                  className={`whitespace-nowrap rounded-full px-3 py-1 text-xs font-medium ${
                     anatomyPreset === key ? 'bg-ink-black text-white' : 'bg-surface text-ink-soft'
                   }`}
                 >

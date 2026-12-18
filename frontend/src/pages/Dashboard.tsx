@@ -155,7 +155,7 @@ export default function Dashboard() {
           title="Human Digital Twin (7-Level Viewport)"
           className="lg:col-span-2"
           actions={
-            <div className="flex flex-wrap gap-1.5">
+            <div className="flex flex-wrap items-center gap-1.5">
               {(
                 [
                   ['clinical_focus', 'Clinical'],
@@ -168,7 +168,7 @@ export default function Dashboard() {
                   key={key}
                   type="button"
                   onClick={() => applyAnatomyPreset(key)}
-                  className={`rounded-full px-3 py-1 text-xs font-medium transition ${
+                  className={`whitespace-nowrap rounded-full px-3 py-1 text-xs font-medium transition ${
                     anatomyPreset === key
                       ? 'bg-ink-black text-white'
                       : 'bg-surface text-ink-soft hover:text-ink'

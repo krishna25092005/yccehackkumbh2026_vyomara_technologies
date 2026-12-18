@@ -47,13 +47,13 @@ const chip = "rounded-full px-3 py-1.5 text-xs font-medium transition-colors";
 const on = `${chip} bg-ink-black text-white`;
 const off = `${chip} bg-white text-ink-soft hover:text-ink`;
 
-// Organ shortcuts placed around the body when the viewer is wide enough.
-const CALLOUTS: { organ: OrganId; note: string; place: string }[] = [
-  { organ: "nasal", note: "Upper airway", place: "left-3 top-[17%]" },
-  { organ: "lung", note: "Lower airway", place: "left-3 top-[37%]" },
-  { organ: "liver", note: "Hepatobiliary", place: "left-3 top-[57%]" },
-  { organ: "cns", note: "Central nervous", place: "right-3 top-[24%]" },
-  { organ: "gut", note: "Gastrointestinal", place: "right-3 top-[48%]" },
+// Organ shortcuts aligned to each anatomical region's vertical height with leader pointers.
+const CALLOUTS: { organ: OrganId; note: string; side: "left" | "right"; place: string }[] = [
+  { organ: "nasal", note: "Upper airway", side: "left", place: "left-3 sm:left-6 top-[16%]" },
+  { organ: "lung", note: "Lower airway", side: "left", place: "left-3 sm:left-6 top-[29%]" },
+  { organ: "liver", note: "Hepatobiliary", side: "left", place: "left-3 sm:left-6 top-[40%]" },
+  { organ: "cns", note: "Central nervous", side: "right", place: "right-3 sm:right-6 top-[14%]" },
+  { organ: "gut", note: "Gastrointestinal", side: "right", place: "right-3 sm:right-6 top-[44%]" },
 ];
 
 const PREVIEW: Partial<Record<LevelId, number>> = {
@@ -61,8 +61,11 @@ const PREVIEW: Partial<Record<LevelId, number>> = {
 };
 
 export interface HumanTwinProps {
-  /** "preview" is a slowly turning body without controls, for the landing page. */
-  mode?: "full" | "preview";
+  /** "preview" is a slowly turning body without controls, for the landing page.
+   *  "organ" shows one fixed organ alone, whatever the rest of the page has selected. */
+  mode?: "full" | "preview" | "organ";
+  /** The organ to show when `mode` is "organ". */
+  organ?: OrganId;
   /** Put the organ buttons around the body when there is room. */
   callouts?: boolean;
   /** Frame head down to shoulders (Hero showcase). */
@@ -71,7 +74,7 @@ export interface HumanTwinProps {
   scrollRotate?: boolean;
 }
 
-export default function HumanTwinCanvas({ mode = "full", callouts = false, bust = false, scrollRotate = false }: HumanTwinProps) {
+export default function HumanTwinCanvas({ mode = "full", organ: fixedOrgan, callouts = false, bust = false, scrollRotate = false }: HumanTwinProps) {
   const full = mode === "full";
   const layers = useOpasStore((s) => s.layers);
   const selectedOrgan = useOpasStore((s) => s.selectedOrgan);
@@ -105,14 +108,14 @@ export default function HumanTwinCanvas({ mode = "full", callouts = false, bust 
   const turning = full ? spin : onScreen && !reducedMotion; // the preview rests while scrolled away
   const labels = callouts && wide;
 
-  const organ = full && organOnly ? selectedOrgan : null;
+  const organ = mode === "organ" ? (fixedOrgan ?? null) : full && organOnly ? selectedOrgan : null;
   const organName = ORGAN_PROFILES.find((o) => o.id === selectedOrgan)?.name;
   const skin = layers.find((l) => l.id === "level1");
   const solidSkin = Boolean(skin?.visible && skin.opacity >= 100);
 
   /** How strongly a layer shows right now; 0 keeps it unloaded. */
   function strength(id: LevelId): number {
-    if (!full) return PREVIEW[id] ?? 0;
+    if (!full && mode !== "organ") return PREVIEW[id] ?? 0;
     if (organ) return id === organLevel(organ) ? 1 : id === "level1" && inBody ? 0.14 : 0;
     const layer = layers.find((l) => l.id === id);
     if (!layer?.visible || (solidSkin && id !== "level1")) return 0; // nothing shows through solid skin
@@ -130,7 +133,7 @@ export default function HumanTwinCanvas({ mode = "full", callouts = false, bust 
       >
         <StudioLight />
         <CameraRig
-          sideInset={labels ? 132 : 0}
+          sideInset={labels ? 92 : 0}
           organ={organ}
           inBody={inBody}
           bust={bust}
@@ -196,20 +199,34 @@ export default function HumanTwinCanvas({ mode = "full", callouts = false, bust 
           </div>
 
           {labels &&
-            CALLOUTS.map(({ organ: id, note, place }) => (
+            !organ &&
+            CALLOUTS.map(({ organ: id, note, side, place }) => (
               <button
                 key={id}
                 type="button"
                 aria-pressed={organ === id}
                 onClick={() => isolateOrgan(id)}
-                className={`absolute w-[7.25rem] rounded-2xl px-3 py-2 text-left text-[11px] shadow-soft transition-colors ${place} ${
-                  organ === id ? "bg-ink-black text-white" : "bg-white text-ink-soft hover:bg-surface-2"
+                className={`group absolute w-[7.25rem] rounded-2xl px-3 py-2 text-left text-[11px] shadow-soft transition-colors ${place} ${
+                  organ === id ? "bg-ink-black text-white" : "bg-white/95 text-ink-soft hover:bg-surface-2"
                 }`}
               >
-                <span className={`block text-xs font-semibold ${organ === id ? "" : "text-ink"}`}>
+                <span className={`block whitespace-nowrap text-xs font-semibold ${organ === id ? "" : "text-ink"}`}>
                   {ORGAN_PROFILES.find((o) => o.id === id)?.name}
                 </span>
-                {note}
+                <span className="block whitespace-nowrap">{note}</span>
+                {/* Subtle pointer line connecting the label toward the anatomical region */}
+                <span
+                  aria-hidden="true"
+                  className={`pointer-events-none absolute top-1/2 hidden h-px w-8 -translate-y-1/2 bg-brand-600/45 sm:block ${
+                    side === "left" ? "left-full" : "right-full"
+                  }`}
+                >
+                  <span
+                    className={`absolute top-1/2 h-1.5 w-1.5 -translate-y-1/2 rounded-full bg-brand-600 ${
+                      side === "left" ? "right-0" : "left-0"
+                    }`}
+                  />
+                </span>
               </button>
             ))}
 
