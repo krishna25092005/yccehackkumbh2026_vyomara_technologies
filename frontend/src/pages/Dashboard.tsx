@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Activity,
@@ -33,6 +33,12 @@ import {
 import { Badge, Button, Card, PageHeader, Select } from '@/components/ui';
 import { HumanTwin } from '@/components/three/HumanTwin';
 import { LayerPanel } from '@/components/three/LayerPanel';
+import { Protein3DmolViewer } from '@/components/Protein3DmolViewer';
+import {
+  fetchBackend3DmolHeatmap,
+  fetchBackendPdbText,
+  type BackendThreeDmolHeatmap,
+} from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { computeSequenceStats, useDashboardBackend } from '@/lib/dashboardData';
 import { solveCoupledOrganOde } from '@/lib/odeEngine';
@@ -162,6 +168,24 @@ export default function Dashboard() {
 
   const backend = useDashboardBackend(backendOnline, pathogenMode, affinityMult);
   const seq = useMemo(() => computeSequenceStats(rawFasta, selectedMutation?.sequenceId), [rawFasta, selectedMutation]);
+
+  const [pdbText, setPdbText] = useState<string | null>(null);
+  const [heatmap, setHeatmap] = useState<BackendThreeDmolHeatmap | null>(null);
+
+  useEffect(() => {
+    if (!backendOnline) return;
+    let active = true;
+    void Promise.all([fetchBackendPdbText('6M0J'), fetchBackend3DmolHeatmap('6M0J')])
+      .then(([pdb, map]) => {
+        if (!active) return;
+        setPdbText(pdb);
+        setHeatmap(map);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [backendOnline]);
 
   const topVariants = useMemo(() => [...mutations].sort((a, b) => b.compositeRisk - a.compositeRisk).slice(0, 3), [mutations]);
 
@@ -478,25 +502,52 @@ export default function Dashboard() {
           <Card title={<PanelTitle icon={Dna}>Genomic Sequence</PanelTitle>} actions={<ViewDetails to="/app/sequence-lab" />}>
             {seq ? (
               <>
-                <div className="grid grid-cols-[72px_1fr] gap-4">
-                  <div className="h-[130px]">
-                    <HelixGlyph />
+                {pdbText && heatmap ? (
+                  <div className="space-y-3">
+                    <Protein3DmolViewer
+                      pdbText={pdbText}
+                      heatmap={heatmap}
+                      colorMode="escape"
+                      highlightSite={selectedMutation && selectedMutation.position > 0 ? selectedMutation.position : null}
+                      highlightLabel={selectedMutation?.mutationCode}
+                      heightClass="h-[175px]"
+                    />
+                    <div className="min-w-0">
+                      <p className="text-xs font-semibold text-ink">{seq.kind === 'nucleotide' ? 'Nucleotide map' : 'Residue map'}</p>
+                      <ul className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1.5">
+                        {seq.bars.map((b) => (
+                          <li key={b.label} className="grid grid-cols-[1rem_1fr_2.6rem] items-center gap-2 text-[11px]">
+                            <span className="font-semibold text-ink">{b.label}</span>
+                            <span className="h-1.5 overflow-hidden rounded-full bg-brand-100">
+                              <span className="block h-full rounded-full bg-brand-500" style={{ width: `${Math.min(100, b.pct * 3)}%` }} />
+                            </span>
+                            <span className="text-right text-ink-soft">{b.pct}%</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
                   </div>
-                  <div className="min-w-0">
-                    <p className="text-xs font-semibold text-ink">{seq.kind === 'nucleotide' ? 'Nucleotide map' : 'Residue map'}</p>
-                    <ul className="mt-2 space-y-2">
-                      {seq.bars.map((b) => (
-                        <li key={b.label} className="grid grid-cols-[1rem_1fr_2.6rem] items-center gap-2 text-[11px]">
-                          <span className="font-semibold text-ink">{b.label}</span>
-                          <span className="h-1.5 overflow-hidden rounded-full bg-brand-100">
-                            <span className="block h-full rounded-full bg-brand-500" style={{ width: `${Math.min(100, b.pct * 3)}%` }} />
-                          </span>
-                          <span className="text-right text-ink-soft">{b.pct}%</span>
-                        </li>
-                      ))}
-                    </ul>
+                ) : (
+                  <div className="grid grid-cols-[72px_1fr] gap-4">
+                    <div className="h-[130px]">
+                      <HelixGlyph />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-xs font-semibold text-ink">{seq.kind === 'nucleotide' ? 'Nucleotide map' : 'Residue map'}</p>
+                      <ul className="mt-2 space-y-2">
+                        {seq.bars.map((b) => (
+                          <li key={b.label} className="grid grid-cols-[1rem_1fr_2.6rem] items-center gap-2 text-[11px]">
+                            <span className="font-semibold text-ink">{b.label}</span>
+                            <span className="h-1.5 overflow-hidden rounded-full bg-brand-100">
+                              <span className="block h-full rounded-full bg-brand-500" style={{ width: `${Math.min(100, b.pct * 3)}%` }} />
+                            </span>
+                            <span className="text-right text-ink-soft">{b.pct}%</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
                   </div>
-                </div>
+                )}
                 <p className="mt-3 text-xs font-semibold text-ink">First residues</p>
                 <p className="mt-1 flex flex-wrap gap-x-2 font-mono text-sm tracking-wide text-ink-soft" aria-label={seq.strip.join(' ')}>
                   {seq.strip.map((c, i) => (
