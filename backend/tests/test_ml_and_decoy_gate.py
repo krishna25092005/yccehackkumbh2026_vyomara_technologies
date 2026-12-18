@@ -41,3 +41,20 @@ def test_blind_fasta_separates_threats_from_neutral_decoys() -> None:
         assert res.classification == expected["expected_role"], (
             f"{res.record_id} classified as {res.classification}, expected {expected['expected_role']}"
         )
+
+
+def test_viral_panel_inference_influenza_nipah_lassa() -> None:
+    from Bio import SeqIO
+
+    ref_dir = get_settings().DATA_CURATED_DIR / "viral_references"
+    for pathogen in ("influenza", "nipah", "lassa"):
+        wt_seq = str(next(SeqIO.parse(str(ref_dir / f"{pathogen}_protein.fasta"), "fasta")).seq)
+        mut_seq = list(wt_seq)
+        mut_seq[149] = "W" if mut_seq[149] != "W" else "D"
+        fasta = f">{pathogen}_mut\n{''.join(mut_seq)}\n>{pathogen}_wt\n{wt_seq}\n"
+        results = analyze_fasta_sequences(fasta)
+        assert len(results) == 2
+        assert results[0].pathogen_match == pathogen
+        assert results[0].classification == "threat"
+        assert results[1].pathogen_match == pathogen
+        assert results[1].classification == "neutral_decoy"

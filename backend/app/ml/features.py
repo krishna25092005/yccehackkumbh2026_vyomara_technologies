@@ -71,7 +71,7 @@ def compute_aa_pair_deltas(wt: str, mut: str) -> dict[str, float]:
     chg_diff = AA_CHARGE.get(mut_u, 0.0) - AA_CHARGE.get(wt_u, 0.0)
     try:
         blsm = float(BLOSUM62[wt_u, mut_u] - BLOSUM62[wt_u, wt_u])
-    except Exception:
+    except (KeyError, IndexError, TypeError, ValueError):
         blsm = -2.0
     return {
         "kyte_doolittle_diff": kd_diff,

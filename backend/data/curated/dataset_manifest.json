@@ -1,5 +1,5 @@
 {
-  "generated_at_utc": "2026-12-18T06:07:45.690374+00:00",
+  "generated_at_utc": "2026-12-18T07:12:58.244042+00:00",
   "temporal_cutoff_date": "2021-10-31",
   "sources": {
     "ncbi_wuhan_hu1_fasta": "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=nuccore&id=NC_045512.2&rettype=fasta&retmode=text",
@@ -22,7 +22,13 @@
     "ndaro_susceptible_fa": "https://ftp.ncbi.nlm.nih.gov/pathogen/Antimicrobial_resistance/AMRFinderPlus/database/latest/AMRProt-susceptible.fa",
     "ndaro_counts_bla": "https://ftp.ncbi.nlm.nih.gov/pathogen/Antimicrobial_resistance/AMRFinderPlus/database/latest/allele_counts_by_year/bla.tsv",
     "ndaro_counts_mcr": "https://ftp.ncbi.nlm.nih.gov/pathogen/Antimicrobial_resistance/AMRFinderPlus/database/latest/allele_counts_by_year/mcr.tsv",
-    "ndaro_counts_qnr": "https://ftp.ncbi.nlm.nih.gov/pathogen/Antimicrobial_resistance/AMRFinderPlus/database/latest/allele_counts_by_year/qnr.tsv"
+    "ndaro_counts_qnr": "https://ftp.ncbi.nlm.nih.gov/pathogen/Antimicrobial_resistance/AMRFinderPlus/database/latest/allele_counts_by_year/qnr.tsv",
+    "influenza_ha_prot": "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=protein&id=YP_009118626.1&rettype=fasta&retmode=text",
+    "influenza_ha_cds": "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=protein&id=YP_009118626.1&rettype=fasta_cds_na&retmode=text",
+    "nipah_g_prot": "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=protein&id=NP_112027.1&rettype=fasta&retmode=text",
+    "nipah_g_cds": "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=protein&id=NP_112027.1&rettype=fasta_cds_na&retmode=text",
+    "lassa_gpc_prot": "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=protein&id=NP_694870.1&rettype=fasta&retmode=text",
+    "lassa_gpc_cds": "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=protein&id=NP_694870.1&rettype=fasta_cds_na&retmode=text"
   },
   "raw_files": {
     "ncbi_wuhan_hu1_fasta": "NC_045512.2.fasta",
@@ -45,7 +51,13 @@
     "ndaro_susceptible_fa": "AMRProt-susceptible.fa",
     "ndaro_counts_bla": "ndaro_counts_bla.tsv",
     "ndaro_counts_mcr": "ndaro_counts_mcr.tsv",
-    "ndaro_counts_qnr": "ndaro_counts_qnr.tsv"
+    "ndaro_counts_qnr": "ndaro_counts_qnr.tsv",
+    "influenza_ha_prot": "influenza_ha_prot.fasta",
+    "influenza_ha_cds": "influenza_ha_cds.fasta",
+    "nipah_g_prot": "nipah_g_prot.fasta",
+    "nipah_g_cds": "nipah_g_cds.fasta",
+    "lassa_gpc_prot": "lassa_gpc_prot.fasta",
+    "lassa_gpc_cds": "lassa_gpc_cds.fasta"
   },
   "summaries": {
     "spike_and_temporal": {
@@ -62,6 +74,23 @@
       "omicron_voc_mutations_count": 41,
       "post_cutoff_surge_mutations_count": 48,
       "ace2_contact_sites_count": 21
+    },
+    "viral_panel_references": {
+      "influenza": {
+        "accession": "YP_009118626.1",
+        "protein_length": 566,
+        "cds_length": 1701
+      },
+      "nipah": {
+        "accession": "NP_112027.1",
+        "protein_length": 602,
+        "cds_length": 1809
+      },
+      "lassa": {
+        "accession": "NP_694870.1",
+        "protein_length": 491,
+        "cds_length": 1476
+      }
     },
     "organ_receptors": {
       "organ_receptor_rows": 95,
@@ -110,10 +139,17 @@
     "ndaro_susceptible_proteins.fasta": "2e5ae983d572c23ce08571fafff03b22d2aa176e255d8e0592776a5e552d5aaf",
     "organ_receptor_expression.csv": "4e6436f0e2b27f97eb9222c086c84daab05e2fa9880a53554401b2c62056789a",
     "organ_receptor_expression.json": "d5c6c6c16a39c80cbdbf9da6b0e5ab70dc3036b9c07961f3a5ecbd36c89ba734",
-    "spike_mutations_curated.csv": "ffeb1f4be781f0fccac25864dd20697c95d664ef57cbf400cf3dd4c6b2134aa8",
-    "spike_structural_features.csv": "fded40accd87148b8693736e00f5f8fbb6fc608e29176cc212a231216ad4bf00",
+    "sample_blind_test.fasta": "eaa0802513dcbf9a330b839f81fe71a830bef8c2a43b76e7fa9ffde44edcd6df",
+    "spike_mutations_curated.csv": "fbd84aca072579463c7236b5828e403690005023e619baaca1f8d0c632a1e72a",
+    "spike_structural_features.csv": "8e49458ddf2370e3eef771d882be21ac2206ea9930ff5e097bb31b9da9dee049",
     "structures/6M0J.pdb": "51f27a495c0c12fa87f459a2510a9268d4d48a34b63ba3e5db5ae7c672a26af5",
     "structures/6VXX.pdb": "0de64835498d4e8b52e35b59685a284b65e38c3e32bd14c769b05352ea87ee72",
+    "viral_references/influenza_cds.fasta": "6c1a78afdd507f56eb92fa628bb2c17b04ba7c09e926946a49d5e99ab89e1d54",
+    "viral_references/influenza_protein.fasta": "e6d67a970fdb54c15d003892f2ec86d5b66a050a3079e597e90640491d25a5db",
+    "viral_references/lassa_cds.fasta": "90773d73b023757f3763271e7327b411930e6ea3551dd30a7e4adabf928f24f5",
+    "viral_references/lassa_protein.fasta": "b7b42341f483465cd47dd59b6caaea9df57150a7ce028f3552e2ffc8b54e3310",
+    "viral_references/nipah_cds.fasta": "12aa307fa8eff51856d588f1270456062a194c304adf08bb91ffdd0a8b914f5e",
+    "viral_references/nipah_protein.fasta": "4519936dd960160e51a288e604d6a690f17b1e784eeadc001c618adfc4611aa7",
     "wuhan_hu1_genome.fasta": "9491fd37672e3990b4b1ba29164cef813cfce031008daec229f706a2b63027c7",
     "wuhan_hu1_spike_cds.fasta": "037984225737bd69152a5927ff17f46de084927722486c21cc4dd7b97c712e0c",
     "wuhan_hu1_spike_protein.fasta": "f1312bb838636b8250f2001fbfb18d02287dcb90675b97749afbdd478b49b779"

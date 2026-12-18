@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import hashlib
 import json
+from collections.abc import Iterable
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
-from typing import Iterable
+from datetime import UTC, datetime
 
 FORBIDDEN_POST_CUTOFF_FEATURES: tuple[str, ...] = (
     "post_cutoff_gisaid_count",
@@ -94,7 +94,7 @@ def verify_temporal_split(
 
     report = LeakageAuditReport(
         cutoff_date=cutoff_date,
-        verified_at_utc=datetime.now(timezone.utc).isoformat(),
+        verified_at_utc=datetime.now(UTC).isoformat(),
         train_count=len(train_set),
         holdout_count=len(holdout_set),
         feature_columns=feat_list,

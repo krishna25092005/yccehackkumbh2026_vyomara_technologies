@@ -4,7 +4,10 @@ from __future__ import annotations
 
 from app.simulation.ode_simulator import SimulationParams, run_coupled_ode_simulation
 from app.tropism.receptor_mapper import ORGANS_ORDER, compute_organ_tropism_map
-from app.vulnerability.finder import build_3dmol_heatmap, find_conserved_vulnerability_regions
+from app.vulnerability.finder import (
+    build_3dmol_heatmap,
+    find_conserved_vulnerability_regions,
+)
 
 
 def test_organ_tropism_covers_all_five_compartments() -> None:

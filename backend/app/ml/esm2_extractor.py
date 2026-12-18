@@ -168,3 +168,21 @@ def load_or_compute_spike_esm2_cache(
     np.savez_compressed(path, **feats)
     logger.info("Saved Spike ESM2 feature cache to %s", path)
     return feats
+
+
+def load_or_compute_named_esm2_cache(
+    cache_name: str,
+    sequence: str,
+    force: bool = False,
+) -> dict[str, np.ndarray] | None:
+    """Load or lazily compute ESM2 per-site features for a named viral reference protein."""
+    settings = get_settings()
+    path = settings.ARTIFACTS_DIR / f"esm2_{cache_name}_site_features.npz"
+    if path.exists() and not force:
+        data = np.load(path)
+        return {k: data[k] for k in data.files}
+    try:
+        return load_or_compute_spike_esm2_cache(sequence, cache_path=path, force=force)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("ESM2 cache generation skipped for %s (using biochemical fallback): %s", cache_name, exc)
+        return None

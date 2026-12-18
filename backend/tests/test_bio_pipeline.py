@@ -5,8 +5,13 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+from Bio import SeqIO
 
-from app.bio.alignment import align_spike_record, load_wuhan_spike_references
+from app.bio.alignment import (
+    align_spike_record,
+    align_viral_panel_record,
+    load_wuhan_spike_references,
+)
 from app.bio.bacterial_amr import screen_bacterial_amr
 from app.bio.fasta_parser import parse_fasta_content
 from app.bio.leakage_guard import verify_temporal_split
@@ -89,3 +94,23 @@ def test_leakage_guard_catches_overlap_and_forbidden_features() -> None:
             holdout_keys=["N501Y"],
             feature_columns=["esm2_llr", "post_cutoff_gisaid_count"],
         )
+
+
+def test_viral_panel_alignment_influenza_nipah_lassa() -> None:
+    ref_dir = get_settings().DATA_CURATED_DIR / "viral_references"
+    for pathogen in ("influenza", "nipah", "lassa"):
+        prot = list(str(next(SeqIO.parse(str(ref_dir / f"{pathogen}_protein.fasta"), "fasta")).seq))
+        prot[149] = "W" if prot[149] != "W" else "D"
+        rec = parse_fasta_content(f">{pathogen.upper()}_VAR\n{''.join(prot)}\n")[0]
+        aln = align_viral_panel_record(rec)
+        assert aln is not None
+        assert aln.pathogen_match == pathogen
+        assert len(aln.mutations) == 1
+        assert aln.mutations[0].site == 150
+
+        # Premature stop codon check
+        stop_prot = list(prot)
+        stop_prot[120] = "*"
+        rec_stop = parse_fasta_content(f">{pathogen.upper()}_STOP\n{''.join(stop_prot)}\n")[0]
+        aln_stop = align_viral_panel_record(rec_stop)
+        assert aln_stop is not None and aln_stop.has_premature_stop is True

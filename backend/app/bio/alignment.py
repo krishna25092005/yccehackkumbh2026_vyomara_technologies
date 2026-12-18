@@ -115,23 +115,21 @@ def _count_synonymous_changes(query_cds: str, ref_cds: str) -> tuple[int, int]:
     """Count synonymous vs nonsynonymous codon differences for same-length or aligned CDS."""
     from Bio.Seq import Seq
 
-    # Quick codon comparison when lengths match or align cleanly
+    # Quick codon comparison when lengths match cleanly
     min_codons = min(len(query_cds), len(ref_cds)) // 3
     syn = 0
     nonsyn = 0
-    if abs(len(query_cds) - len(ref_cds)) % 3 == 0 and abs(len(query_cds) - len(ref_cds)) <= 60:
-        # If exact length match, direct codon-by-codon check
-        if len(query_cds) == len(ref_cds):
-            for idx in range(0, min_codons * 3, 3):
-                q_cod = query_cds[idx : idx + 3]
-                r_cod = ref_cds[idx : idx + 3]
-                if q_cod != r_cod and "N" not in q_cod:
-                    q_aa = str(Seq(q_cod).translate())
-                    r_aa = str(Seq(r_cod).translate())
-                    if q_aa == r_aa:
-                        syn += 1
-                    else:
-                        nonsyn += 1
+    if len(query_cds) == len(ref_cds):
+        for idx in range(0, min_codons * 3, 3):
+            q_cod = query_cds[idx : idx + 3]
+            r_cod = ref_cds[idx : idx + 3]
+            if q_cod != r_cod and "N" not in q_cod:
+                q_aa = str(Seq(q_cod).translate())
+                r_aa = str(Seq(r_cod).translate())
+                if q_aa == r_aa:
+                    syn += 1
+                else:
+                    nonsyn += 1
     return syn, nonsyn
 
 
@@ -295,6 +293,117 @@ def align_spike_record(rec: ParsedSequenceRecord) -> AlignmentResult:
         coverage_fraction=coverage,
         protein_sequence=prot_seq,
         mutations=mutations,
+        synonymous_nt_changes=syn_count,
+        nonsynonymous_nt_changes=nonsyn_count,
+        has_premature_stop=has_premature_stop,
+        is_frameshift_or_truncated=is_truncated,
+        viability_flags=viability_flags,
+    )
+
+
+VIRAL_PANEL_REFS: dict[str, str] = {
+    "influenza": "YP_009118626.1 (Influenza A H1N1 Hemagglutinin HA)",
+    "nipah": "NP_112027.1 (Nipah virus Attachment Glycoprotein G)",
+    "lassa": "NP_694870.1 (Lassa virus Glycoprotein Precursor GPC)",
+}
+
+
+@lru_cache(maxsize=1)
+def load_viral_panel_references() -> list[dict[str, object]]:
+    """Load curated NCBI RefSeq protein/CDS references for Influenza, Nipah, and Lassa."""
+    ref_dir = get_settings().DATA_CURATED_DIR / "viral_references"
+    if not ref_dir.exists():
+        return []
+    refs: list[dict[str, object]] = []
+    for pathogen, label in VIRAL_PANEL_REFS.items():
+        prot_path = ref_dir / f"{pathogen}_protein.fasta"
+        cds_path = ref_dir / f"{pathogen}_cds.fasta"
+        if not prot_path.exists() or not cds_path.exists():
+            continue
+        prot_seq = str(next(SeqIO.parse(str(prot_path), "fasta")).seq).rstrip("*").upper()
+        cds_seq = str(next(SeqIO.parse(str(cds_path), "fasta")).seq).upper()
+        kmers = {prot_seq[i : i + 5] for i in range(max(len(prot_seq) - 4, 0))}
+        refs.append(
+            {
+                "pathogen": pathogen,
+                "reference_id": label,
+                "protein": prot_seq,
+                "cds": cds_seq,
+                "kmers5": kmers,
+            }
+        )
+    return refs
+
+
+def align_viral_panel_record(rec: ParsedSequenceRecord) -> AlignmentResult | None:
+    """Align a FASTA record against Influenza HA, Nipah G, or Lassa GPC RefSeq references."""
+    refs = load_viral_panel_references()
+    if not refs:
+        return None
+
+    viability_flags: list[str] = []
+    syn_count = 0
+    nonsyn_count = 0
+    has_premature_stop = False
+
+    if rec.seq_type == "nucleotide":
+        prot_seq, frame, internal_stops = translate_cds_best_frame(rec.clean_sequence)
+        if frame != 0:
+            viability_flags.append(f"Translated in reading frame +{frame}")
+        if internal_stops > 0:
+            has_premature_stop = True
+            viability_flags.append(f"Contains {internal_stops} premature internal stop codon(s) (non-viable)")
+    else:
+        prot_seq = rec.clean_sequence.rstrip("*")
+        if "*" in prot_seq:
+            has_premature_stop = True
+            viability_flags.append("Contains premature internal stop codon '*' (non-viable)")
+
+    if len(prot_seq) < 30:
+        return None
+
+    q_kmers = {prot_seq[i : i + 5] for i in range(max(len(prot_seq) - 4, 0))}
+    if not q_kmers:
+        return None
+
+    best_ref: dict[str, object] | None = None
+    best_ident = -1.0
+    best_cov = 0.0
+    best_muts: list[CalledMutation] = []
+
+    for ref in refs:
+        if not (q_kmers & ref["kmers5"]):  # type: ignore[operator]
+            continue
+        muts, ident, cov = call_protein_mutations(prot_seq, str(ref["protein"]))
+        if ident > best_ident:
+            best_ident = ident
+            best_cov = cov
+            best_muts = muts
+            best_ref = ref
+
+    if best_ref is None or best_ident < 0.70 or best_cov < 0.25:
+        return None
+
+    if rec.seq_type == "nucleotide":
+        syn_count, nonsyn_count = _count_synonymous_changes(rec.clean_sequence, str(best_ref["cds"]))
+
+    ref_len = len(str(best_ref["protein"]))
+    is_truncated = (0.35 < best_cov < 0.80) or (len(prot_seq) < ref_len * 0.85 and len(prot_seq) > 150)
+    if any(m.mut_type == "stop_gain" for m in best_muts):
+        has_premature_stop = True
+    if is_truncated:
+        viability_flags.append(f"Severe sequence truncation ({len(prot_seq)}/{ref_len} aa)")
+    if syn_count > 0 and len(best_muts) == 0:
+        viability_flags.append(f"Synonymous-only nucleotide variants ({syn_count} silent codon changes)")
+
+    return AlignmentResult(
+        record_id=rec.record_id,
+        pathogen_match=str(best_ref["pathogen"]),
+        reference_id=str(best_ref["reference_id"]),
+        identity_fraction=best_ident,
+        coverage_fraction=best_cov,
+        protein_sequence=prot_seq,
+        mutations=best_muts,
         synonymous_nt_changes=syn_count,
         nonsynonymous_nt_changes=nonsyn_count,
         has_premature_stop=has_premature_stop,

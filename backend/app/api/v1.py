@@ -6,27 +6,46 @@ import hashlib
 import json
 import uuid
 from dataclasses import asdict
-from pathlib import Path
-from typing import Any
+from typing import Annotated, Any
 
 import numpy as np
 import pandas as pd
 import torch
-from fastapi import APIRouter, File, Form, HTTPException, Query, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
 from fastapi.responses import FileResponse, PlainTextResponse
 
+from app.bionemo.nim_client import (
+    BioNeMoAPIError,
+    BioNeMoDisabledError,
+    dock_target_ligand,
+    get_bionemo_status,
+    run_genmol_generate,
+)
+from app.core.auth import (
+    AuthenticatedUser,
+    get_optional_user,
+    require_authenticated_user,
+)
 from app.core.config import get_settings
 from app.db.repository import get_repository
 from app.ml.inference import SequenceAnalysisResult, analyze_fasta_sequences
 from app.schemas.api import (
     AnalyzeFastaTextRequest,
+    DiffDockRequest,
+    GenMolRequest,
     HealthResponse,
     SimulationRequest,
     WhatIfSimulationRequest,
 )
 from app.simulation.ode_simulator import SimulationParams, run_coupled_ode_simulation
-from app.tropism.receptor_mapper import compute_organ_tropism_map, load_organ_receptor_table
-from app.vulnerability.finder import build_3dmol_heatmap, find_conserved_vulnerability_regions
+from app.tropism.receptor_mapper import (
+    compute_organ_tropism_map,
+    load_organ_receptor_table,
+)
+from app.vulnerability.finder import (
+    build_3dmol_heatmap,
+    find_conserved_vulnerability_regions,
+)
 
 router = APIRouter()
 
@@ -49,6 +68,7 @@ def _build_fasta_job_response(
     results: list[SequenceAnalysisResult],
     neutralization_rate: float = 0.35,
     horizon_hours: float = 168.0,
+    user: AuthenticatedUser | None = None,
 ) -> dict[str, Any]:
     job_id = str(uuid.uuid4())
     fasta_sha256 = hashlib.sha256(raw_bytes).hexdigest()
@@ -66,8 +86,9 @@ def _build_fasta_job_response(
         key=lambda r: (r.classification == "threat", r.aggregate_escape_risk * r.viability_score),
     )
 
+    supported_profiles = {"sars_cov_2_spike", "influenza", "nipah", "lassa", "bacterial_amr"}
     sim_params = SimulationParams(
-        pathogen_profile="sars_cov_2_spike" if lead.pathogen_match != "bacterial_amr" else "bacterial_amr",
+        pathogen_profile=lead.pathogen_match if lead.pathogen_match in supported_profiles else "sars_cov_2_spike",
         receptor_affinity=lead.receptor_affinity_multiplier,
         furin_cleavage_factor=lead.furin_cleavage_multiplier,
         neutralization_rate=neutralization_rate,
@@ -91,6 +112,7 @@ def _build_fasta_job_response(
     payload: dict[str, Any] = _to_native(
         {
             "job_id": job_id,
+            "user_id": user.user_id if user else None,
             "filename": filename,
             "storage_path": storage_path,
             "fasta_sha256": fasta_sha256,
@@ -108,7 +130,11 @@ def _build_fasta_job_response(
             "protein_3dmol_heatmap": heatmap_3d,
         }
     )
-    repo.save_analysis_job(payload)
+    repo.save_analysis_job(
+        payload,
+        user_id=user.user_id if user else None,
+        actor=(user.email or user.user_id) if user else "system",
+    )
     return payload
 
 
@@ -140,15 +166,35 @@ def health_check() -> HealthResponse:
         db_backend=repo.backend,
         supabase_configured=settings.is_supabase_configured,
         artifacts_ready=artifacts_ready,
-        extra={"eval_report_exists": settings.EVAL_REPORT_PATH.exists()},
+        extra={
+            "eval_report_exists": settings.EVAL_REPORT_PATH.exists(),
+            "bionemo_docking_enabled": settings.bionemo_docking_enabled,
+            "bionemo_genmol_enabled": settings.bionemo_genmol_enabled,
+        },
     )
+
+
+@router.get("/auth/me", tags=["Auth"])
+def get_authenticated_profile(
+    user: Annotated[AuthenticatedUser, Depends(require_authenticated_user)],
+) -> dict[str, Any]:
+    """Verify Supabase JWT and return the authenticated researcher's profile."""
+    profile = get_repository().get_profile(user.user_id)
+    return {
+        "user_id": user.user_id,
+        "email": user.email,
+        "role": user.role,
+        "full_name": user.full_name,
+        "profile": profile,
+    }
 
 
 @router.post("/sequences/analyze", tags=["Sequence Lab"])
 async def analyze_fasta_upload(
-    file: UploadFile = File(...),
-    neutralization_rate: float = Form(default=0.35),
-    horizon_hours: float = Form(default=168.0),
+    file: Annotated[UploadFile, File(...)],
+    neutralization_rate: Annotated[float, Form()] = 0.35,
+    horizon_hours: Annotated[float, Form()] = 168.0,
+    user: Annotated[AuthenticatedUser | None, Depends(get_optional_user)] = None,
 ) -> dict[str, Any]:
     """Upload a viral or bacterial FASTA file (including blind mutant mixtures) for full analysis."""
     raw_bytes = await file.read()
@@ -165,11 +211,15 @@ async def analyze_fasta_upload(
         results=results,
         neutralization_rate=neutralization_rate,
         horizon_hours=horizon_hours,
+        user=user,
     )
 
 
 @router.post("/sequences/analyze-text", tags=["Sequence Lab"])
-def analyze_fasta_text(req: AnalyzeFastaTextRequest) -> dict[str, Any]:
+def analyze_fasta_text(
+    req: AnalyzeFastaTextRequest,
+    user: Annotated[AuthenticatedUser | None, Depends(get_optional_user)] = None,
+) -> dict[str, Any]:
     """Analyze pasted FASTA text directly via JSON."""
     raw_bytes = req.fasta_content.encode("utf-8")
     try:
@@ -183,12 +233,14 @@ def analyze_fasta_text(req: AnalyzeFastaTextRequest) -> dict[str, Any]:
         results=results,
         neutralization_rate=req.neutralization_rate,
         horizon_hours=req.horizon_hours,
+        user=user,
     )
 
 
 @router.post("/sequences/analyze-sample", tags=["Sequence Lab"])
 def analyze_sample_blind_fasta(
     neutralization_rate: float = Query(default=0.35, ge=0.0, le=5.0),
+    user: Annotated[AuthenticatedUser | None, Depends(get_optional_user)] = None,
 ) -> dict[str, Any]:
     """Run one-click live stage demo on the curated blind mutant + decoy FASTA."""
     settings = get_settings()
@@ -202,14 +254,20 @@ def analyze_sample_blind_fasta(
         raw_bytes=raw_bytes,
         results=results,
         neutralization_rate=neutralization_rate,
+        user=user,
     )
 
 
 @router.get("/sequences/jobs", tags=["Sequence Lab"])
-def list_sequence_jobs(limit: int = Query(default=20, ge=1, le=100)) -> dict[str, Any]:
+def list_sequence_jobs(
+    limit: int = Query(default=20, ge=1, le=100),
+    mine_only: bool = Query(default=False),
+    user: Annotated[AuthenticatedUser | None, Depends(get_optional_user)] = None,
+) -> dict[str, Any]:
     """List recent FASTA analysis jobs."""
     repo = get_repository()
-    return {"jobs": repo.list_analysis_jobs(limit=limit)}
+    uid = user.user_id if (mine_only and user is not None) else None
+    return {"jobs": repo.list_analysis_jobs(limit=limit, user_id=uid)}
 
 
 @router.get("/sequences/jobs/{job_id}", tags=["Sequence Lab"])
@@ -220,6 +278,15 @@ def get_sequence_job(job_id: str) -> dict[str, Any]:
     if job is None:
         raise HTTPException(status_code=404, detail=f"Job '{job_id}' not found.")
     return job
+
+
+@router.get("/sequences/jobs/{job_id}/sequences", tags=["Sequence Lab"])
+def get_sequence_job_metadata(job_id: str) -> dict[str, Any]:
+    """Fetch per-sequence normalized metadata rows stored for a given job_id."""
+    rows = get_repository().list_sequence_metadata(job_id)
+    if not rows:
+        raise HTTPException(status_code=404, detail=f"No sequence metadata found for job '{job_id}'.")
+    return {"job_id": job_id, "count": len(rows), "sequences": rows}
 
 
 @router.get("/tropism/organs", tags=["Organ Explorer"])
@@ -416,3 +483,128 @@ def get_eval_report_markdown(download: bool = Query(default=False)) -> Any:
 def get_audit_logs(limit: int = Query(default=50, ge=1, le=200)) -> dict[str, Any]:
     """Return recent data provenance & analysis audit log entries."""
     return {"logs": get_repository().list_audit_logs(limit=limit)}
+
+
+@router.get("/datasets", tags=["Evaluation & Audit"])
+def list_curated_datasets() -> dict[str, Any]:
+    """Return dataset provenance records synced from curated manifest."""
+    repo = get_repository()
+    rows = repo.list_datasets()
+    if not rows:
+        repo.sync_datasets_from_manifest()
+        rows = repo.list_datasets()
+    return {"count": len(rows), "datasets": rows}
+
+
+@router.get("/evidence", tags=["Evaluation & Audit"])
+def list_mutation_evidence(
+    mutation: str | None = Query(default=None),
+    domain: str | None = Query(default=None),
+    source: str | None = Query(default=None),
+    limit: int = Query(default=50, ge=1, le=200),
+) -> dict[str, Any]:
+    """Return curated experimental DMS, VOC surveillance, and NCBI NDARO evidence records."""
+    repo = get_repository()
+    rows = repo.list_evidence_records(mutation=mutation, domain=domain, source=source, limit=limit)
+    if not rows and not any((mutation, domain, source)):
+        repo.sync_evidence_records()
+        rows = repo.list_evidence_records(limit=limit)
+    return {"count": len(rows), "records": rows}
+
+
+@router.get("/simulation/runs", tags=["Simulation Lab"])
+def list_saved_simulation_runs(
+    limit: int = Query(default=20, ge=1, le=100),
+    job_id: str | None = Query(default=None),
+) -> dict[str, Any]:
+    """List saved coupled multi-organ ODE simulation runs."""
+    runs = get_repository().list_simulation_runs(limit=limit, job_id=job_id)
+    return {"count": len(runs), "runs": runs}
+
+
+@router.get("/simulation/runs/{sim_id}", tags=["Simulation Lab"])
+def get_saved_simulation_run(sim_id: str) -> dict[str, Any]:
+    """Fetch a previously saved coupled multi-organ ODE simulation run by ID."""
+    run = get_repository().get_simulation_run(sim_id)
+    if run is None:
+        raise HTTPException(status_code=404, detail=f"Simulation run '{sim_id}' not found.")
+    return run
+
+
+@router.get("/bionemo/status", tags=["BioNeMo NIM"])
+def bionemo_status() -> dict[str, Any]:
+    """Return readiness of optional NVIDIA BioNeMo NIM endpoints (DiffDock & GenMol)."""
+    return get_bionemo_status()
+
+
+@router.post("/bionemo/diffdock", tags=["BioNeMo NIM"])
+def run_bionemo_diffdock(
+    req: DiffDockRequest,
+    user: Annotated[AuthenticatedUser | None, Depends(get_optional_user)] = None,
+) -> dict[str, Any]:
+    """Dock a small-molecule ligand onto 6M0J or 6VXX via NVIDIA BioNeMo DiffDock NIM."""
+    try:
+        out = dock_target_ligand(
+            pdb_id=req.pdb_id,
+            chain_id=req.chain_id,
+            site_start=req.site_start,
+            site_end=req.site_end,
+            ligand=req.ligand,
+            ligand_preset=req.ligand_preset,
+            ligand_file_type=req.ligand_file_type,
+            num_poses=req.num_poses,
+            time_divisions=req.time_divisions,
+            steps=req.steps,
+        )
+    except BioNeMoDisabledError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except BioNeMoAPIError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    except (ValueError, FileNotFoundError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    get_repository().record_audit(
+        event_type="bionemo_diffdock_completed",
+        actor=(user.email or user.user_id) if user else "system",
+        detail={
+            "target": out["target"],
+            "ligand": out["ligand"],
+            "pose_count": out["pose_count"],
+            "best_confidence": out["best_confidence"],
+        },
+    )
+    return out
+
+
+@router.post("/bionemo/genmol", tags=["BioNeMo NIM"])
+def run_bionemo_genmol(
+    req: GenMolRequest,
+    user: Annotated[AuthenticatedUser | None, Depends(get_optional_user)] = None,
+) -> dict[str, Any]:
+    """Generate candidate molecules from a SAFE/SMILES prompt via NVIDIA GenMol NIM."""
+    try:
+        out = run_genmol_generate(
+            smiles=req.smiles,
+            num_molecules=req.num_molecules,
+            temperature=req.temperature,
+            noise=req.noise,
+            scoring=req.scoring,
+            unique=req.unique,
+            filter_substructure=req.filter_substructure,
+        )
+    except BioNeMoDisabledError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except BioNeMoAPIError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    get_repository().record_audit(
+        event_type="bionemo_genmol_completed",
+        actor=(user.email or user.user_id) if user else "system",
+        detail={
+            "scoring": out["scoring"],
+            "molecule_count": out["molecule_count"],
+        },
+    )
+    return out

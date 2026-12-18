@@ -38,6 +38,67 @@ def test_sample_blind_fasta_and_multipart_upload() -> None:
     assert r_jobs.status_code == 200
     assert len(r_jobs.json()["jobs"]) >= 1
 
+    r_seq_meta = client.get(f"/api/v1/sequences/jobs/{job_id}/sequences")
+    assert r_seq_meta.status_code == 200
+    assert r_seq_meta.json()["count"] == 7
+
+    # Real multipart FASTA file upload via POST /sequences/analyze
+    sample_fasta = (
+        ">SYN_SPIKE_FRAG\n"
+        "NITNLCPFGEVFNATRFASVYAWNRKRISNCVADYSVLYNSASFSTFKCYGVSPTKLNDLCFTNVYADSFVIRGDEVRQIAPGQTGKIADYNYKLPDDFTGCVIAWNSNNLDSKVGGNYNYLYRLFRKSNLKPFERDISTEIYQAGSTPCNGVEGFNCYFPLQSYGFQPTYGVGYQPYRVVVLSFELLHAPATVCGPKKSTNLVKNKCVNF\n"
+    )
+    r_up = client.post(
+        "/api/v1/sequences/analyze",
+        files={"file": ("rbd_test.fasta", sample_fasta.encode("utf-8"), "text/plain")},
+        data={"neutralization_rate": "0.45", "horizon_hours": "96"},
+    )
+    assert r_up.status_code == 200
+    assert r_up.json()["summary"]["total_records"] == 1
+    assert r_up.json()["sequences"][0]["pathogen_match"] == "sars_cov_2_spike"
+
+
+def test_analyze_text_valid_fasta_and_simulation_run_persistence() -> None:
+    from app.bio.alignment import load_wuhan_spike_references
+
+    _, ref_prot = load_wuhan_spike_references()
+    rbd = list(ref_prot[330:531])
+    rbd[501 - 331] = "Y"  # N501Y
+    rbd[484 - 331] = "K"  # E484K
+    r_txt = client.post(
+        "/api/v1/sequences/analyze-text",
+        json={
+            "filename": "rbd_n501y_e484k.fasta",
+            "fasta_content": f">RBD_N501Y_E484K\n{''.join(rbd)}\n",
+        },
+    )
+    assert r_txt.status_code == 200
+    assert r_txt.json()["sequences"][0]["classification"] == "threat"
+    job_id = r_txt.json()["job_id"]
+
+    r_sim = client.post(
+        "/api/v1/simulation/run",
+        json={
+            "pathogen_profile": "sars_cov_2_spike",
+            "receptor_affinity": 1.4,
+            "neutralization_rate": 0.4,
+            "antibody_escape": 0.3,
+            "job_id": job_id,
+        },
+    )
+    assert r_sim.status_code == 200
+    sim_id = r_sim.json()["simulation_id"]
+
+    r_runs = client.get(f"/api/v1/simulation/runs?job_id={job_id}")
+    assert r_runs.status_code == 200
+    assert any(run["id"] == sim_id for run in r_runs.json()["runs"])
+
+    r_single = client.get(f"/api/v1/simulation/runs/{sim_id}")
+    assert r_single.status_code == 200
+    assert r_single.json()["id"] == sim_id
+
+    r_missing = client.get("/api/v1/simulation/runs/nonexistent-sim-id")
+    assert r_missing.status_code == 404
+
 
 def test_invalid_fasta_returns_400() -> None:
     r = client.post(
@@ -90,3 +151,23 @@ def test_visualization_evaluation_and_report_endpoints() -> None:
     r_rep = client.get("/api/v1/evaluation/report")
     assert r_rep.status_code == 200
     assert "EVAL_REPORT" in r_rep.text
+
+    r_rep_dl = client.get("/api/v1/evaluation/report?download=true")
+    assert r_rep_dl.status_code == 200
+    assert "attachment" in r_rep_dl.headers.get("content-disposition", "").lower()
+
+    r_vuln = client.get("/api/v1/vulnerability/targets?top_n=6&mutated_sites=417,484,501")
+    assert r_vuln.status_code == 200
+    assert len(r_vuln.json()["target_regions"]) == 6
+
+    r_audit = client.get("/api/v1/audit/logs?limit=10")
+    assert r_audit.status_code == 200
+    assert isinstance(r_audit.json()["logs"], list)
+
+    r_ds = client.get("/api/v1/datasets")
+    assert r_ds.status_code == 200
+    assert r_ds.json()["count"] >= 20
+
+    r_ev = client.get("/api/v1/evidence?limit=10")
+    assert r_ev.status_code == 200
+    assert r_ev.json()["count"] >= 1

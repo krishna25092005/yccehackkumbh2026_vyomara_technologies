@@ -28,6 +28,7 @@ dependencies = [
     "sqlalchemy>=2.0.37",
     "supabase>=2.10.0",
     "psycopg2-binary>=2.9.10",
+    "pyjwt[crypto]>=2.10.0",
 ]
 
 [project.optional-dependencies]
@@ -37,9 +38,8 @@ dev = [
     "ruff>=0.9.0",
 ]
 
-# Flat layout: `app` and `scripts` are the only importable packages. Without
-# this, setuptools aborts with "Multiple top-level packages discovered in a
-# flat-layout" because data/, artifacts/ and storage/ sit alongside them,
-# which made `uv pip install -e ".[dev]"` fail on a clean clone.
-[tool.setuptools]
-packages = ["app", "scripts"]
+[tool.setuptools.packages.find]
+include = ["app*", "scripts*"]
+
+[tool.pytest.ini_options]
+asyncio_default_fixture_loop_scope = "function"

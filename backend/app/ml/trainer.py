@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -12,9 +12,19 @@ import numpy as np
 import pandas as pd
 from Bio import SeqIO
 from scipy.stats import pearsonr, spearmanr
-from sklearn.ensemble import HistGradientBoostingClassifier, HistGradientBoostingRegressor, VotingClassifier
+from sklearn.ensemble import (
+    HistGradientBoostingClassifier,
+    HistGradientBoostingRegressor,
+    VotingClassifier,
+)
 from sklearn.linear_model import LogisticRegression
-from sklearn.metrics import average_precision_score, f1_score, precision_score, recall_score, roc_auc_score
+from sklearn.metrics import (
+    average_precision_score,
+    f1_score,
+    precision_score,
+    recall_score,
+    roc_auc_score,
+)
 from sklearn.model_selection import GroupShuffleSplit, StratifiedShuffleSplit
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
@@ -52,7 +62,7 @@ def _random_baseline_metrics(y_true: np.ndarray, top_k_frac: float = 0.15, n_tri
     rng = np.random.default_rng(seed)
     aurocs = []
     recalls_top = []
-    k = max(1, int(round(len(y_true) * top_k_frac)))
+    k = max(1, round(len(y_true) * top_k_frac))
     pos_total = max(int(y_true.sum()), 1)
     for _ in range(n_trials):
         rand_scores = rng.random(len(y_true))
@@ -70,7 +80,7 @@ def _random_baseline_metrics(y_true: np.ndarray, top_k_frac: float = 0.15, n_tri
 def _evaluate_binary(y_true: np.ndarray, y_prob: np.ndarray, top_k_frac: float = 0.15) -> dict[str, Any]:
     auroc = float(roc_auc_score(y_true, y_prob))
     auprc = float(average_precision_score(y_true, y_prob))
-    k = max(1, int(round(len(y_true) * top_k_frac)))
+    k = max(1, round(len(y_true) * top_k_frac))
     top_idx = np.argsort(y_prob)[-k:]
     recall_top_k = float(y_true[top_idx].sum()) / max(int(y_true.sum()), 1)
 
@@ -82,7 +92,7 @@ def _evaluate_binary(y_true: np.ndarray, y_prob: np.ndarray, top_k_frac: float =
 
     baseline = _random_baseline_metrics(y_true, top_k_frac=top_k_frac)
     return {
-        "n_samples": int(len(y_true)),
+        "n_samples": len(y_true),
         "n_positives": int(y_true.sum()),
         "n_negatives": int((1 - y_true).sum()),
         "auroc": round(auroc, 4),
@@ -250,8 +260,8 @@ def train_bacterial_amr_model(artifacts_dir: Path) -> dict[str, Any]:
     final_clf.fit(df_amr[BACTERIAL_FEATURE_COLUMNS], df_amr["label"])
     joblib.dump(final_clf, artifacts_dir / "bacterial_amr_classifier.joblib")
     return {
-        "train_samples": int(len(X_train)),
-        "holdout_samples": int(len(X_test)),
+        "train_samples": len(X_train),
+        "holdout_samples": len(X_test),
         "protein_group_holdout_metrics": eval_metrics,
     }
 
@@ -412,7 +422,7 @@ def train_and_evaluate_all() -> dict[str, Any]:
     )[:12]
 
     evaluation_summary = {
-        "generated_at_utc": datetime.now(timezone.utc).isoformat(),
+        "generated_at_utc": datetime.now(UTC).isoformat(),
         "temporal_cutoff_date": settings.TEMPORAL_CUTOFF_DATE,
         "esm2_model": settings.ESM2_MODEL_NAME,
         "feature_count": len(SPIKE_FEATURE_COLUMNS),
@@ -438,7 +448,7 @@ def train_and_evaluate_all() -> dict[str, Any]:
             "temporal_future_voc_holdout": metrics_1,
             "post_cutoff_dms_escape_holdout": metrics_2,
             "starr2020_biophysical_holdout": {
-                "n_sites_holdout": int(len(st_te_idx)),
+                "n_sites_holdout": len(st_te_idx),
                 "viability_pearson_r": round(float(pearsonr(true_expr_te, pred_expr_te).statistic), 4),
                 "viability_spearman_rho": round(float(spearmanr(true_expr_te, pred_expr_te).statistic), 4),
                 "viable_vs_lethal_auroc": round(viab_auroc, 4),

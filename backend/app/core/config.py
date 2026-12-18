@@ -70,6 +70,8 @@ class Settings(BaseSettings):
     SUPABASE_ANON_KEY: str = ""
     SUPABASE_SERVICE_ROLE_KEY: str = ""
     SUPABASE_STORAGE_BUCKET: str = "pathoscope-fasta"
+    SUPABASE_JWKS_URL: str = ""
+    AUTH_REQUIRED: bool = False
     DATABASE_URL: str = ""
 
     @property
@@ -80,6 +82,15 @@ class Settings(BaseSettings):
         return has_rest or has_pg
 
     @property
+    def effective_jwks_url(self) -> str:
+        """Resolve Supabase JWKS endpoint URL if configured or derivable from SUPABASE_URL."""
+        if self.SUPABASE_JWKS_URL.strip():
+            return self.SUPABASE_JWKS_URL.strip()
+        if self.SUPABASE_URL.strip():
+            return f"{self.SUPABASE_URL.rstrip('/')}/auth/v1/.well-known/jwks.json"
+        return ""
+
+    @property
     def is_bionemo_available(self) -> bool:
         """Return True if an NVIDIA NIM key is present for optional enhancements."""
         return bool(self.NVIDIA_API_KEY.strip())
@@ -88,6 +99,11 @@ class Settings(BaseSettings):
     def bionemo_docking_enabled(self) -> bool:
         """Return True only if docking is both requested and credentialed."""
         return self.ENABLE_BIONEMO_DOCKING and self.is_bionemo_available
+
+    @property
+    def bionemo_genmol_enabled(self) -> bool:
+        """Return True only if GenMol is both requested and credentialed."""
+        return self.ENABLE_BIONEMO_GENMOL and self.is_bionemo_available
 
     @property
     def active_db_backend(self) -> str:

@@ -65,3 +65,40 @@ class HealthResponse(BaseModel):
     supabase_configured: bool
     artifacts_ready: bool
     extra: dict[str, Any] = Field(default_factory=dict)
+
+
+class DiffDockRequest(BaseModel):
+    """Request payload for optional NVIDIA BioNeMo DiffDock molecular docking."""
+
+    pdb_id: Literal["6M0J", "6VXX"] = "6M0J"
+    chain_id: str | None = Field(default=None, max_length=2)
+    site_start: int | None = Field(default=None, ge=1, le=1273)
+    site_end: int | None = Field(default=None, ge=1, le=1273)
+    ligand: str | None = Field(
+        default=None,
+        description="Small-molecule ligand as SMILES ('txt'), SDF, or MOL2 string.",
+    )
+    ligand_preset: Literal["nirmatrelvir", "camostat", "aspirin_control"] | None = Field(
+        default=None,
+        description="Optional curated probe ligand preset instead of custom ligand string.",
+    )
+    ligand_file_type: Literal["txt", "sdf", "mol2"] = "txt"
+    num_poses: int = Field(default=5, ge=1, le=20)
+    time_divisions: int = Field(default=20, ge=1, le=20)
+    steps: int = Field(default=18, ge=1, le=18)
+
+
+class GenMolRequest(BaseModel):
+    """Request payload for optional NVIDIA BioNeMo GenMol candidate molecule generation."""
+
+    smiles: str = Field(
+        ...,
+        min_length=3,
+        description="SAFE/SMILES fragment prompt with optional masking block, e.g. 'C124CN3C1.S3(=O)(=O)CC.C4C#N.[*{15-25}]'",
+    )
+    num_molecules: int = Field(default=10, ge=1, le=100)
+    temperature: float = Field(default=1.0, ge=0.01, le=10.0)
+    noise: float = Field(default=1.0, ge=0.0, le=2.0)
+    scoring: Literal["QED", "LogP"] = "QED"
+    unique: bool = True
+    filter_substructure: bool = False

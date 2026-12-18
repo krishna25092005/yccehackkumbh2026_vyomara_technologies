@@ -11,12 +11,19 @@ import joblib
 import numpy as np
 import pandas as pd
 
-from app.bio.alignment import AlignmentResult, CalledMutation, align_spike_record
+from app.bio.alignment import (
+    AlignmentResult,
+    align_spike_record,
+    align_viral_panel_record,
+    load_viral_panel_references,
+)
 from app.bio.bacterial_amr import BacterialAMRMatch, screen_bacterial_amr
 from app.bio.fasta_parser import ParsedSequenceRecord, parse_fasta_content
 from app.core.config import get_settings
+from app.ml.esm2_extractor import AA_ORDER, load_or_compute_named_esm2_cache
 from app.ml.features import (
     SPIKE_FEATURE_COLUMNS,
+    compute_aa_pair_deltas,
     featurize_single_spike_mutation,
     load_spike_reference_tables,
 )
@@ -468,6 +475,181 @@ def _score_bacterial_sequence(rec: ParsedSequenceRecord, bac: BacterialAMRMatch)
     )
 
 
+def _score_viral_panel_sequence(rec: ParsedSequenceRecord, aln: AlignmentResult) -> SequenceAnalysisResult:
+    """Profile Influenza HA, Nipah G, or Lassa GPC via RefSeq alignment + ESM2/BLOSUM62 shifts."""
+    rationale: list[str] = list(aln.viability_flags)
+    domain_label = {"influenza": "HA", "nipah": "G_glycoprotein", "lassa": "GPC"}.get(aln.pathogen_match, "Surface")
+
+    if aln.has_premature_stop or aln.is_frameshift_or_truncated:
+        return SequenceAnalysisResult(
+            record_id=rec.record_id,
+            description=rec.description,
+            seq_type=rec.seq_type,
+            length=rec.length,
+            sha256=rec.sha256,
+            pathogen_match=aln.pathogen_match,
+            reference_id=aln.reference_id,
+            identity_fraction=aln.identity_fraction,
+            coverage_fraction=aln.coverage_fraction,
+            classification="non_viable",
+            risk_category="Non-viable decoy",
+            aggregate_escape_risk=0.05,
+            viability_score=0.04,
+            receptor_affinity_multiplier=0.25,
+            furin_cleavage_multiplier=1.0,
+            neutralization_escape_factor=0.0,
+            synonymous_nt_changes=aln.synonymous_nt_changes,
+            mutation_count=len(aln.mutations),
+            rationale=rationale or ["Premature stop or truncation impairs viral glycoprotein viability."],
+            warnings=rec.warnings,
+        )
+
+    if len(aln.mutations) == 0:
+        note = (
+            f"Synonymous-only nucleotide decoy ({aln.synonymous_nt_changes} silent codon changes, 0 AA mutations)."
+            if aln.synonymous_nt_changes > 0
+            else f"100% identical to {aln.reference_id} reference (0 mutations)."
+        )
+        rationale.append(note)
+        return SequenceAnalysisResult(
+            record_id=rec.record_id,
+            description=rec.description,
+            seq_type=rec.seq_type,
+            length=rec.length,
+            sha256=rec.sha256,
+            pathogen_match=aln.pathogen_match,
+            reference_id=aln.reference_id,
+            identity_fraction=aln.identity_fraction,
+            coverage_fraction=aln.coverage_fraction,
+            classification="neutral_decoy",
+            risk_category="Neutral control",
+            aggregate_escape_risk=0.02,
+            viability_score=0.98,
+            receptor_affinity_multiplier=1.0,
+            furin_cleavage_multiplier=1.0,
+            neutralization_escape_factor=0.0,
+            synonymous_nt_changes=aln.synonymous_nt_changes,
+            mutation_count=0,
+            rationale=rationale,
+            warnings=rec.warnings,
+        )
+
+    ref_entry = next((r for r in load_viral_panel_references() if r["pathogen"] == aln.pathogen_match), None)
+    esm_cache = (
+        load_or_compute_named_esm2_cache(aln.pathogen_match, str(ref_entry["protein"]))
+        if ref_entry is not None
+        else None
+    )
+
+    scored_muts: list[ScoredMutation] = []
+    viabilities: list[float] = []
+    viable_shifts: list[float] = []
+
+    for m in aln.mutations:
+        mt_char = m.mut if len(m.mut) == 1 and m.mut != "-" else m.wt
+        deltas = compute_aa_pair_deltas(m.wt, mt_char)
+        blsm_delta = float(deltas["blsm62_delta_calc"])
+        kd_abs = abs(float(deltas["kyte_doolittle_diff"]))
+        chg_abs = abs(float(deltas["charge_delta_calc"]))
+
+        if esm_cache is not None and m.mut_type == "substitution":
+            s_idx = min(max(m.site - 1, 0), esm_cache["llr_matrix"].shape[0] - 1)
+            m_pos = AA_ORDER.find(mt_char)
+            llr = float(esm_cache["llr_matrix"][s_idx, m_pos]) if m_pos >= 0 else -6.0
+            ent = float(esm_cache["site_entropy"][s_idx])
+        else:
+            llr = max(-8.0, blsm_delta * 0.65)
+            ent = 1.2
+
+        viab = 0.72 if m.mut_type == "deletion" else (
+            0.02 if m.mut_type == "stop_gain" else round(
+                float(np.clip(1.0 / (1.0 + math.exp(-0.55 * (llr + 5.0))), 0.05, 0.98)), 4
+            )
+        )
+        # Evolutionary surface divergence score (non-conservative viable substitution at tolerant site)
+        radicality = float(np.clip((-blsm_delta / 8.0) * 0.45 + (chg_abs / 2.0) * 0.30 + (kd_abs / 6.0) * 0.25, 0.0, 1.0))
+        ent_factor = float(np.clip(ent / 2.5, 0.25, 1.0))
+        div_risk = round(float(np.clip((0.35 + 0.65 * radicality) * ent_factor * viab, 0.02, 0.95)), 4)
+
+        tier = "non_viable" if viab < 0.35 else ("high" if div_risk >= 0.48 else ("moderate" if div_risk >= 0.28 else "low_neutral"))
+        scored_muts.append(
+            ScoredMutation(
+                mutation=m.mutation,
+                site=m.site,
+                wt=m.wt,
+                mut=m.mut,
+                mut_type=m.mut_type,
+                domain=domain_label,
+                escape_probability=div_risk,
+                viability_score=viab,
+                predicted_expr_dms=0.0,
+                ace2_affinity_shift=0.0,
+                esm2_llr=round(llr, 4),
+                ab_footprint_count=0,
+                is_ace2_contact=False,
+                risk_tier=tier,
+                rationale=(
+                    f"ESM2 LLR={llr:.2f}, BLOSUM62 delta={blsm_delta:.1f}, |Δcharge|={chg_abs:.1f} "
+                    f"(RefSeq evolutionary divergence; DMS escape model is SARS-CoV-2 specific)."
+                ),
+            )
+        )
+        viabilities.append(viab)
+        if viab >= 0.35:
+            viable_shifts.append(div_risk)
+
+    scored_muts.sort(key=lambda x: x.escape_probability * x.viability_score, reverse=True)
+    if viable_shifts:
+        surv = 1.0
+        for e in viable_shifts:
+            surv *= 1.0 - float(np.clip(e * 0.65, 0.0, 0.88))
+        agg_risk = round(float(np.clip(1.0 - surv, 0.0, 0.96)), 4)
+        max_shift = max(viable_shifts)
+    else:
+        agg_risk = 0.05
+        max_shift = 0.05
+
+    mean_viab = round(float(np.min(viabilities)) * 0.4 + float(np.mean(viabilities)) * 0.6, 4) if viabilities else 0.95
+    if mean_viab < 0.35:
+        cls, rcat = "non_viable", "Non-viable decoy"
+        rationale.append("Substitutions strongly violate ESM2 evolutionary sequence constraints.")
+    elif max_shift >= 0.48 or agg_risk >= 0.60:
+        cls, rcat = "threat", "Uncertain"
+        rationale.append(
+            f"Aligned to {aln.reference_id}; detected {len(scored_muts)} viable glycoprotein substitutions "
+            f"(ESM2/BLOSUM62 divergence={agg_risk:.2f}). Routed to {aln.pathogen_match} HPA/GTEx organ tropism."
+        )
+    else:
+        cls, rcat = "neutral_decoy", "Lower research priority"
+        rationale.append(
+            f"Aligned to {aln.reference_id}; conservative substitutions with low divergence={agg_risk:.2f}."
+        )
+
+    return SequenceAnalysisResult(
+        record_id=rec.record_id,
+        description=rec.description,
+        seq_type=rec.seq_type,
+        length=rec.length,
+        sha256=rec.sha256,
+        pathogen_match=aln.pathogen_match,
+        reference_id=aln.reference_id,
+        identity_fraction=aln.identity_fraction,
+        coverage_fraction=aln.coverage_fraction,
+        classification=cls,
+        risk_category=rcat,
+        aggregate_escape_risk=agg_risk,
+        viability_score=mean_viab,
+        receptor_affinity_multiplier=1.0,
+        furin_cleavage_multiplier=1.0,
+        neutralization_escape_factor=round(agg_risk * 0.75, 4),
+        synonymous_nt_changes=aln.synonymous_nt_changes,
+        mutation_count=len(scored_muts),
+        mutations=scored_muts,
+        rationale=rationale,
+        warnings=rec.warnings,
+    )
+
+
 def analyze_fasta_sequences(content: str | bytes, max_records: int = 200) -> list[SequenceAnalysisResult]:
     """Parse and run full escape/AMR/viability/decoy-separation pipeline on uploaded FASTA."""
     records = parse_fasta_content(content, max_records=max_records)
@@ -510,6 +692,11 @@ def analyze_fasta_sequences(content: str | bytes, max_records: int = 200) -> lis
             results.append(_score_bacterial_sequence(rec, bac))
             continue
 
+        v_aln = align_viral_panel_record(rec)
+        if v_aln is not None:
+            results.append(_score_viral_panel_sequence(rec, v_aln))
+            continue
+
         results.append(
             SequenceAnalysisResult(
                 record_id=rec.record_id,
@@ -518,7 +705,7 @@ def analyze_fasta_sequences(content: str | bytes, max_records: int = 200) -> lis
                 length=rec.length,
                 sha256=rec.sha256,
                 pathogen_match="unmatched",
-                reference_id="No SARS-CoV-2 Spike or NCBI NDARO match (>=70% identity)",
+                reference_id="No SARS-CoV-2 Spike, Influenza/Nipah/Lassa RefSeq, or NCBI NDARO match (>=70% identity)",
                 identity_fraction=aln.identity_fraction,
                 coverage_fraction=aln.coverage_fraction,
                 classification="unmatched",
@@ -530,7 +717,7 @@ def analyze_fasta_sequences(content: str | bytes, max_records: int = 200) -> lis
                 neutralization_escape_factor=0.0,
                 synonymous_nt_changes=0,
                 mutation_count=0,
-                rationale=["Insufficient homology to curated viral Spike or bacterial NDARO reference panels."],
+                rationale=["Insufficient homology to curated viral or bacterial NDARO reference panels."],
                 warnings=rec.warnings,
             )
         )

@@ -16,12 +16,11 @@ from __future__ import annotations
 
 import argparse
 import hashlib
-import io
 import json
 import ssl
 import urllib.request
 import zipfile
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -107,6 +106,30 @@ DATASET_URLS: dict[str, str] = {
     "ndaro_counts_qnr": (
         "https://ftp.ncbi.nlm.nih.gov/pathogen/Antimicrobial_resistance/"
         "AMRFinderPlus/database/latest/allele_counts_by_year/qnr.tsv"
+    ),
+    "influenza_ha_prot": (
+        "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi"
+        "?db=protein&id=YP_009118626.1&rettype=fasta&retmode=text"
+    ),
+    "influenza_ha_cds": (
+        "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi"
+        "?db=protein&id=YP_009118626.1&rettype=fasta_cds_na&retmode=text"
+    ),
+    "nipah_g_prot": (
+        "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi"
+        "?db=protein&id=NP_112027.1&rettype=fasta&retmode=text"
+    ),
+    "nipah_g_cds": (
+        "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi"
+        "?db=protein&id=NP_112027.1&rettype=fasta_cds_na&retmode=text"
+    ),
+    "lassa_gpc_prot": (
+        "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi"
+        "?db=protein&id=NP_694870.1&rettype=fasta&retmode=text"
+    ),
+    "lassa_gpc_cds": (
+        "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi"
+        "?db=protein&id=NP_694870.1&rettype=fasta_cds_na&retmode=text"
     ),
 }
 
@@ -297,6 +320,39 @@ def _curate_wuhan_reference(raw_dir: Path, curated_dir: Path) -> tuple[str, str]
     return spike_cds, spike_prot
 
 
+def _curate_viral_panel_references(raw_dir: Path, curated_dir: Path) -> dict[str, dict[str, Any]]:
+    """Curate NCBI RefSeq protein & CDS references for Influenza HA, Nipah G, and Lassa GPC."""
+    ref_dir = curated_dir / "viral_references"
+    ref_dir.mkdir(parents=True, exist_ok=True)
+    panels = {
+        "influenza": ("influenza_ha_prot.fasta", "influenza_ha_cds.fasta", "YP_009118626.1 (Influenza A H1N1 HA)"),
+        "nipah": ("nipah_g_prot.fasta", "nipah_g_cds.fasta", "NP_112027.1 (Nipah virus G glycoprotein)"),
+        "lassa": ("lassa_gpc_prot.fasta", "lassa_gpc_cds.fasta", "NP_694870.1 (Lassa virus GPC)"),
+    }
+    summary: dict[str, dict[str, Any]] = {}
+    for pathogen, (prot_file, cds_file, desc) in panels.items():
+        prot_rec = next(SeqIO.parse(str(raw_dir / prot_file), "fasta"))
+        cds_rec = next(SeqIO.parse(str(raw_dir / cds_file), "fasta"))
+        prot_seq = str(prot_rec.seq).rstrip("*").upper()
+        cds_seq = str(cds_rec.seq).upper()
+        SeqIO.write(
+            [SeqRecord(Seq(prot_seq), id=prot_rec.id, description=desc)],
+            str(ref_dir / f"{pathogen}_protein.fasta"),
+            "fasta",
+        )
+        SeqIO.write(
+            [SeqRecord(Seq(cds_seq), id=cds_rec.id, description=f"{desc} CDS")],
+            str(ref_dir / f"{pathogen}_cds.fasta"),
+            "fasta",
+        )
+        summary[pathogen] = {
+            "accession": prot_rec.id,
+            "protein_length": len(prot_seq),
+            "cds_length": len(cds_seq),
+        }
+    return summary
+
+
 def _curate_spike_and_temporal_data(
     raw_dir: Path,
     curated_dir: Path,
@@ -461,8 +517,8 @@ def _curate_spike_and_temporal_data(
     site_df.to_csv(curated_dir / "spike_structural_features.csv", index=False)
 
     return {
-        "spike_mutations_rows": int(len(df)),
-        "spike_sites": int(len(site_df)),
+        "spike_mutations_rows": len(df),
+        "spike_sites": len(site_df),
         "pre_cutoff_months": [pre_cols[0], pre_cols[-1]],
         "post_cutoff_months": [post_cols[0], post_cols[-1]],
         "omicron_voc_mutations_count": int(df["is_omicron_voc_mutation"].sum()),
@@ -545,7 +601,7 @@ def _curate_organ_receptors(raw_dir: Path, curated_dir: Path) -> dict[str, Any]:
     out_df.to_csv(curated_dir / "organ_receptor_expression.csv", index=False)
     out_df.to_json(curated_dir / "organ_receptor_expression.json", orient="records", indent=2)
     return {
-        "organ_receptor_rows": int(len(out_df)),
+        "organ_receptor_rows": len(out_df),
         "organs": sorted(ORGAN_TISSUE_MAP.keys()),
         "receptors": TARGET_RECEPTORS,
     }
@@ -606,10 +662,10 @@ def _curate_ndaro_amr(raw_dir: Path, curated_dir: Path) -> dict[str, Any]:
     df_sus.to_csv(curated_dir / "ndaro_susceptible_metadata.csv", index=False)
 
     return {
-        "ndaro_catalog_rows": int(len(df_cat_compact)),
-        "ndaro_point_mutations": int(len(df_mut)),
-        "ndaro_susceptible_proteins": int(len(sus_records)),
-        "ndaro_yearly_rows": int(len(df_yearly)),
+        "ndaro_catalog_rows": len(df_cat_compact),
+        "ndaro_point_mutations": len(df_mut),
+        "ndaro_susceptible_proteins": len(sus_records),
+        "ndaro_yearly_rows": len(df_yearly),
     }
 
 
@@ -641,9 +697,16 @@ def run_ingestion(force: bool = False) -> dict[str, Any]:
         "ndaro_counts_bla": _download_file(DATASET_URLS["ndaro_counts_bla"], raw_dir / "ndaro_counts_bla.tsv", force),
         "ndaro_counts_mcr": _download_file(DATASET_URLS["ndaro_counts_mcr"], raw_dir / "ndaro_counts_mcr.tsv", force),
         "ndaro_counts_qnr": _download_file(DATASET_URLS["ndaro_counts_qnr"], raw_dir / "ndaro_counts_qnr.tsv", force),
+        "influenza_ha_prot": _download_file(DATASET_URLS["influenza_ha_prot"], raw_dir / "influenza_ha_prot.fasta", force),
+        "influenza_ha_cds": _download_file(DATASET_URLS["influenza_ha_cds"], raw_dir / "influenza_ha_cds.fasta", force),
+        "nipah_g_prot": _download_file(DATASET_URLS["nipah_g_prot"], raw_dir / "nipah_g_prot.fasta", force),
+        "nipah_g_cds": _download_file(DATASET_URLS["nipah_g_cds"], raw_dir / "nipah_g_cds.fasta", force),
+        "lassa_gpc_prot": _download_file(DATASET_URLS["lassa_gpc_prot"], raw_dir / "lassa_gpc_prot.fasta", force),
+        "lassa_gpc_cds": _download_file(DATASET_URLS["lassa_gpc_cds"], raw_dir / "lassa_gpc_cds.fasta", force),
     }
 
     _, spike_prot = _curate_wuhan_reference(raw_dir, curated_dir)
+    viral_panel_summary = _curate_viral_panel_references(raw_dir, curated_dir)
     cutoff_ym = settings.TEMPORAL_CUTOFF_DATE[:7]
     spike_summary = _curate_spike_and_temporal_data(raw_dir, curated_dir, spike_prot, cutoff_ym=cutoff_ym)
     organ_summary = _curate_organ_receptors(raw_dir, curated_dir)
@@ -656,12 +719,13 @@ def run_ingestion(force: bool = False) -> dict[str, Any]:
     }
 
     manifest = {
-        "generated_at_utc": datetime.now(timezone.utc).isoformat(),
+        "generated_at_utc": datetime.now(UTC).isoformat(),
         "temporal_cutoff_date": settings.TEMPORAL_CUTOFF_DATE,
         "sources": DATASET_URLS,
         "raw_files": {k: v.name for k, v in downloads.items()},
         "summaries": {
             "spike_and_temporal": spike_summary,
+            "viral_panel_references": viral_panel_summary,
             "organ_receptors": organ_summary,
             "ndaro_amr": ndaro_summary,
         },
@@ -670,6 +734,12 @@ def run_ingestion(force: bool = False) -> dict[str, Any]:
     manifest_path = curated_dir / "dataset_manifest.json"
     manifest_path.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
     logger.info("Dataset ingestion complete. Manifest written to %s", manifest_path)
+    try:
+        from app.db.repository import get_repository
+
+        get_repository().sync_all_reference_tables()
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("Reference DB sync after ingestion skipped: %s", exc)
     return manifest
 
 
