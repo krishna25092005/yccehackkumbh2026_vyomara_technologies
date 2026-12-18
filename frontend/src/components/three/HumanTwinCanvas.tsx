@@ -7,7 +7,7 @@ import { ORGAN_PROFILES } from "@/lib/referenceData";
 import { useOpasStore } from "@/store/useOpasStore";
 import type { LevelId, OrganId } from "@/types/opas";
 import { AnatomicalLayer, SkinLayer } from "./AnatomicalLayer";
-import { LEVELS, MODEL_CREDIT, organLevel, type Quality } from "./manifest";
+import { LEVELS, organLevel, type Quality } from "./manifest";
 import { CameraRig, FOV, Pedestal, StudioLight, type RigApi } from "./SceneRig";
 
 class LayerBoundary extends Component<
@@ -212,15 +212,15 @@ export default function HumanTwinCanvas({ mode = "full", organ: fixedOrgan, bust
           </div>
 
           <div className="pointer-events-none absolute inset-x-3 bottom-3 flex flex-col items-center gap-2">
-            <p aria-live="polite" className="text-center text-xs text-ink-soft">
-              {failed.length > 0
-                ? `Could not load: ${failed.join(", ")}.`
-                : organ
-                  ? `Showing ${organName} only, ${impactLabel(impact[organ].level).toLowerCase()} (peak load ${impact[organ].load.toFixed(2)})`
-                  : affectedNames.length > 0
-                    ? `Red marks where this pathogen spreads: ${affectedNames.join(", ")}.`
-                    : "Drag to turn. Click an organ to see it alone."}
-            </p>
+            {(failed.length > 0 || organ || affectedNames.length > 0) && (
+              <p aria-live="polite" className="text-center text-xs text-ink-soft">
+                {failed.length > 0
+                  ? `Could not load: ${failed.join(", ")}.`
+                  : organ
+                    ? `Showing ${organName} only, ${impactLabel(impact[organ].level).toLowerCase()} (peak load ${impact[organ].load.toFixed(2)})`
+                    : `Red marks where this pathogen spreads: ${affectedNames.join(", ")}.`}
+              </p>
+            )}
             <div
               role="toolbar"
               aria-label="3D view controls"
@@ -265,7 +265,6 @@ export default function HumanTwinCanvas({ mode = "full", organ: fixedOrgan, bust
                 HD
               </button>
             </div>
-            <p className="text-[11px] text-ink-soft">Models: {MODEL_CREDIT}</p>
           </div>
         </>
       )}

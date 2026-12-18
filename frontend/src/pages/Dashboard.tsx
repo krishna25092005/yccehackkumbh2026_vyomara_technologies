@@ -417,7 +417,7 @@ export default function Dashboard() {
                       m.id === selectedMutationId && 'border-brand-500/40 bg-brand-50/70 ring-2 ring-brand-500/30',
                     )}
                   >
-                    <span className="flex items-center gap-1.5 text-[11px] font-medium text-white/70">
+                    <span className={cn('inline-flex w-fit items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold', TIER_PILL[m.tier])}>
                       <span className={cn('h-1.5 w-1.5 rounded-full', TIER_DOT[m.tier])} />
                       {m.tier}
                     </span>
@@ -427,7 +427,7 @@ export default function Dashboard() {
                         {Math.round(m.escapeProbability * 100)}
                         <span className="text-xs text-ink-soft">%</span>
                       </span>
-                      <span className="text-[11px] text-white/60">escape</span>
+                      <span className="text-[11px] text-ink-soft">escape</span>
                     </span>
                     <span className="h-1.5 rounded-full bg-brand-100" title={`Viability ${Math.round(m.viabilityScore * 100)}%`}>
                       <span className="block h-full rounded-full bg-brand-600" style={{ width: `${m.viabilityScore * 100}%` }} />
@@ -440,10 +440,10 @@ export default function Dashboard() {
 
           <Card className="flex-1" title={<PanelTitle icon={Target}>Conserved Targets</PanelTitle>} actions={<ViewDetails to="/app/evaluation" />}>
             <div className="flex gap-3">
-              <div className="flex w-[34%] shrink-0 flex-col justify-between rounded-2xl bg-ink-black p-3 text-white">
-                <span className="text-[11px] font-medium text-white/60">Durable sites</span>
-                <span className="text-4xl font-semibold leading-none">{backend.targets.length}</span>
-                <span className="text-[11px] leading-snug text-white/60">{backend.targetsLive ? 'Live from backend' : 'Built-in reference'}</span>
+              <div className="flex w-[34%] shrink-0 flex-col justify-between rounded-2xl border border-black/[0.06] bg-surface-2 p-3 text-ink">
+                <span className="text-[11px] font-medium text-ink-soft">Durable sites</span>
+                <span className="text-4xl font-semibold leading-none text-brand-600">{backend.targets.length}</span>
+                <span className="text-[11px] leading-snug text-ink-soft">{backend.targetsLive ? 'Live from backend' : 'Needs backend'}</span>
               </div>
               <ul className="min-w-0 flex-1 space-y-2">
                 {backend.targets.slice(0, 3).map((t) => (
@@ -712,7 +712,7 @@ export default function Dashboard() {
         >
           <div className="flex flex-col justify-between rounded-2xl border border-black/[0.06] bg-surface-2 p-4 text-ink">
             <div className="flex items-center justify-between gap-2">
-              <span className="rounded-full bg-white/15 px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider">
+              <span className="rounded-full bg-brand-50 px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-brand-700">
                 3Dmol &amp; PubChem Ready
               </span>
               {selectedMutation && (
@@ -728,13 +728,13 @@ export default function Dashboard() {
             <div className="mt-3 flex flex-wrap gap-2">
               <Link
                 to="/app/references"
-                className="rounded-full bg-white px-3 py-2.5 text-[11px] font-semibold text-ink transition hover:bg-brand-50 sm:py-1.5"
+                className="rounded-full bg-brand-600 px-3 py-2.5 text-[11px] font-semibold text-white transition hover:bg-brand-500 sm:py-1.5"
               >
                 Open References &amp; 3D
               </Link>
               <Link
                 to="/app/sequence-lab"
-                className="rounded-full bg-white/15 px-3 py-2.5 text-[11px] font-semibold text-white transition hover:bg-white/25 sm:py-1.5"
+                className="rounded-full border border-black/[0.08] bg-white px-3 py-2.5 text-[11px] font-semibold text-ink transition hover:bg-surface sm:py-1.5"
               >
                 View Mutation 3D
               </Link>
