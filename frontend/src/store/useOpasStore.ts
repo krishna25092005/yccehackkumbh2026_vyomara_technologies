@@ -14,6 +14,7 @@ import {
   SAMPLE_BLIND_FASTA,
 } from '@/lib/referenceData';
 import { parseAndAnalyzeFasta } from '@/lib/fastaParser';
+import { applySiteLanguage, getStoredLanguage } from '@/lib/translate';
 import {
   fetchBackendConservedTargets,
   fetchBackendHealth,
@@ -178,6 +179,12 @@ function mapBackendJobToMutations(job: BackendFastaJobResponse): MutationAnalysi
 }
 
 interface OpasState {
+  language: string;
+  setLanguage: (code: string) => void;
+  assistantOpen: boolean;
+  setAssistantOpen: (open: boolean) => void;
+  toggleAssistant: () => void;
+
   backendOnline: boolean;
   backendLabel: string;
   isAnalyzing: boolean;
@@ -239,6 +246,15 @@ let odeTimer: number | undefined;
 const initialIdentify = typeof window !== 'undefined' ? readIdentifySession() : { form: {}, result: null };
 
 export const useOpasStore = create<OpasState>((set, get) => ({
+  language: getStoredLanguage(),
+  setLanguage: (code) => {
+    set({ language: code });
+    void applySiteLanguage(code);
+  },
+  assistantOpen: false,
+  setAssistantOpen: (open) => set({ assistantOpen: open }),
+  toggleAssistant: () => set((s) => ({ assistantOpen: !s.assistantOpen })),
+
   backendOnline: false,
   backendLabel: 'Local Engine',
   isAnalyzing: false,

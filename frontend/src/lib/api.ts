@@ -893,3 +893,41 @@ export function compareScenarios(body: {
     60000,
   );
 }
+
+export interface AssistantTurn {
+  role: 'user' | 'assistant';
+  content: string;
+}
+
+export interface AssistantStatusResponse {
+  enabled: boolean;
+  models: string[];
+  languages: Array<{ code: string; label: string }>;
+}
+
+export interface AssistantAskResponse {
+  answer: string;
+  model: string;
+  language: string;
+}
+
+export async function fetchAssistantStatus(): Promise<AssistantStatusResponse> {
+  return requestJson<AssistantStatusResponse>('/assistant/status', undefined, 5000);
+}
+
+export async function askOpasAssistant(payload: {
+  question: string;
+  language: string;
+  context: Record<string, unknown>;
+  history: AssistantTurn[];
+}): Promise<AssistantAskResponse> {
+  return requestJson<AssistantAskResponse>(
+    '/assistant/ask',
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    },
+    45000,
+  );
+}

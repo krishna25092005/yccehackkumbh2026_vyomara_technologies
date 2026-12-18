@@ -203,3 +203,21 @@ class ScenarioCompareRequest(BaseModel):
     horizon_hours: float = Field(default=168.0, ge=24.0, le=720.0)
     antibody_escape: float = Field(default=0.20, ge=0.0, le=0.95)
     viability_factor: float = Field(default=0.95, ge=0.0, le=1.2)
+
+
+class AssistantTurn(BaseModel):
+    """One earlier turn of the OPaS AI conversation."""
+
+    role: Literal["user", "assistant"]
+    content: str = Field(default="", max_length=4000)
+
+
+class AssistantAskRequest(BaseModel):
+    """A researcher's question plus the snapshot of what they are looking at."""
+
+    question: str = Field(..., min_length=1, max_length=2000)
+    language: str = Field(default="en", max_length=12, description="Site language code, e.g. hi")
+    context: dict[str, Any] | None = Field(
+        default=None, description="Current workspace state: variants, organ loads, metrics"
+    )
+    history: list[AssistantTurn] = Field(default_factory=list, max_length=12)

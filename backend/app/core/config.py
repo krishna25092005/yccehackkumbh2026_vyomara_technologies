@@ -75,6 +75,16 @@ class Settings(BaseSettings):
     ABLY_CHANNEL_PREFIX: str = "pathoscope:researchers"
     ABLY_TOKEN_TTL_SECONDS: int = 3600
 
+    # OPaS AI assistant (OpenRouter). The key stays here: the browser calls
+    # our own /assistant/ask, never OpenRouter directly.
+    OPENROUTER_API_KEY: str = ""
+    OPENROUTER_BASE_URL: str = "https://openrouter.ai/api/v1"
+    # Comma-separated override; blank uses the free chain in app/ai/assistant.py.
+    OPENROUTER_MODELS: str = ""
+    OPENROUTER_MAX_TOKENS: int = 900
+    OPENROUTER_TIMEOUT_SECONDS: float = 90.0
+    OPENROUTER_APP_URL: str = "http://localhost:5173"
+
     # Database / Supabase settings
     DB_MODE: Literal["auto", "sqlite", "supabase"] = "auto"
     SUPABASE_URL: str = ""
@@ -84,6 +94,11 @@ class Settings(BaseSettings):
     SUPABASE_JWKS_URL: str = ""
     AUTH_REQUIRED: bool = False
     DATABASE_URL: str = ""
+
+    @property
+    def is_openrouter_configured(self) -> bool:
+        """Return True if an OpenRouter key is present for the OPaS AI assistant."""
+        return self.OPENROUTER_API_KEY.strip().startswith("sk-or-")
 
     @property
     def is_supabase_configured(self) -> bool:

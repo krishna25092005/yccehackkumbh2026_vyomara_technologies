@@ -1,10 +1,12 @@
-import { Component, lazy, Suspense, type ErrorInfo, type ReactNode } from 'react';
+import { Component, lazy, Suspense, useEffect, type ErrorInfo, type ReactNode } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { Toaster } from 'sonner';
 import { AuthProvider } from '@/auth/AuthContext';
 import { RequireAuth } from '@/auth/RequireAuth';
 import { OpasLayout } from '@/components/OpasLayout';
 import { Spinner } from '@/components/ui';
+import { applySiteLanguage, preloadGoogleTranslate } from '@/lib/translate';
+import { useOpasStore } from '@/store/useOpasStore';
 
 class AppErrorBoundary extends Component<
   { children: ReactNode },
@@ -56,6 +58,15 @@ const PathogenIdentify = lazy(() => import('@/pages/PathogenIdentify'));
 const ScenarioLab = lazy(() => import('@/pages/ScenarioLab'));
 
 export default function App() {
+  const language = useOpasStore((s) => s.language);
+
+  useEffect(() => {
+    preloadGoogleTranslate();
+    if (language && language !== 'en') {
+      void applySiteLanguage(language);
+    }
+  }, []);
+
   return (
     <AppErrorBoundary>
       <AuthProvider>

@@ -1,10 +1,12 @@
 import { Suspense, useEffect, useRef, useState, type ChangeEvent, type ReactNode } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
-import { Activity, BarChart3, BookOpen, Dna, FlaskConical, GitCompare, HeartPulse, LogOut, Microscope, PanelLeftClose, PanelLeftOpen, ShieldCheck, Upload } from 'lucide-react';
+import { Activity, BarChart3, BookOpen, Bot, Dna, FlaskConical, GitCompare, HeartPulse, LogOut, Microscope, PanelLeftClose, PanelLeftOpen, ShieldCheck, Upload } from 'lucide-react';
 import { useAuth } from '@/auth/AuthContext';
 import { cn } from '@/lib/cn';
 import { PageSkeleton } from '@/components/ui';
+import { LanguageSwitcher } from '@/components/LanguageSwitcher';
+import { OpasAssistant } from '@/components/OpasAssistant';
 import { useOpasStore } from '@/store/useOpasStore';
 
 interface NavItem {
@@ -116,6 +118,8 @@ export function OpasLayout() {
   const checkBackendHealth = useOpasStore((s) => s.checkBackendHealth);
   const analyzeFastaFileUpload = useOpasStore((s) => s.analyzeFastaFileUpload);
   const isAnalyzing = useOpasStore((s) => s.isAnalyzing);
+  const assistantOpen = useOpasStore((s) => s.assistantOpen);
+  const toggleAssistant = useOpasStore((s) => s.toggleAssistant);
   const [navCollapsed, setNavCollapsed] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const location = useLocation();
@@ -187,6 +191,24 @@ export function OpasLayout() {
                 {!navCollapsed && i.label}
               </NavLink>
             ))}
+            <button
+              type="button"
+              onClick={toggleAssistant}
+              title={navCollapsed ? 'OPaS AI' : undefined}
+              aria-label="OPaS AI"
+              aria-pressed={assistantOpen}
+              className={cn(
+                'notranslate flex w-full items-center rounded-full text-[13px] font-medium transition',
+                navCollapsed ? 'justify-center p-2.5' : 'gap-3 px-4 py-2.5',
+                assistantOpen
+                  ? 'bg-brand-gradient text-white shadow-[0_8px_20px_-10px_rgba(52,91,214,0.7)]'
+                  : 'text-brand-700 hover:bg-brand-50',
+              )}
+              translate="no"
+            >
+              <Bot className="h-4 w-4 shrink-0" />
+              {!navCollapsed && <span>OPaS AI</span>}
+            </button>
           </nav>
           <div className="mt-auto">
             <ScopeCard collapsed={navCollapsed} />
@@ -207,6 +229,7 @@ export function OpasLayout() {
             </span>
 
             <div className="flex shrink-0 items-center gap-2">
+              <LanguageSwitcher />
               <input
                 ref={fileInputRef}
                 type="file"
@@ -247,6 +270,18 @@ export function OpasLayout() {
                 {n.label}
               </NavLink>
             ))}
+            <button
+              type="button"
+              onClick={toggleAssistant}
+              className={cn(
+                'notranslate flex min-h-[40px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-4 text-[13px] font-medium shadow-soft',
+                assistantOpen ? 'bg-brand-gradient text-white' : 'bg-white text-brand-700',
+              )}
+              translate="no"
+            >
+              <Bot className="h-4 w-4" />
+              OPaS AI
+            </button>
           </nav>
         </header>
 
@@ -256,6 +291,7 @@ export function OpasLayout() {
           </Suspense>
         </main>
       </div>
+      <OpasAssistant />
     </div>
   );
 }

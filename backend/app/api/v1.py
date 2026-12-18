@@ -59,9 +59,11 @@ from app.pathogens import TRAIT_WEIGHTS, list_reference_pathogens, match_pathoge
 from app.pathogens.catalog import organ_vocabulary, simulatable_organs, trait_vocabulary
 from app.reports import build_eval_report_pdf
 from app.ml.inference import SequenceAnalysisResult, analyze_fasta_sequences
+from app.ai import AssistantUnavailable, answer_question, assistant_status
 from app.schemas.api import (
     AblyTokenRequestBody,
     AnalyzeFastaTextRequest,
+    AssistantAskRequest,
     ChatMessageCreateRequest,
     NewPathogenRequest,
     ScenarioCompareRequest,
@@ -778,6 +780,27 @@ def _resolve_chat_actor(
         "sender_org": ((fallback_org or "").strip() or None),
         "verified_auth": False,
     }
+
+
+@router.get("/assistant/status", tags=["OPaS AI"])
+def opas_ai_status() -> dict[str, Any]:
+    """Report whether OPaS AI is configured, and the languages it answers in."""
+    return assistant_status()
+
+
+@router.post("/assistant/ask", tags=["OPaS AI"])
+async def opas_ai_ask(body: AssistantAskRequest) -> dict[str, Any]:
+    """Answer a question about the researcher's current run, in the site's language."""
+    try:
+        reply = await answer_question(
+            question=body.question,
+            context=body.context,
+            language=body.language,
+            history=[turn.model_dump() for turn in body.history],
+        )
+    except AssistantUnavailable as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    return {"answer": reply.answer, "model": reply.model, "language": reply.language}
 
 
 @router.get("/chat/status", tags=["Researcher Chat"])

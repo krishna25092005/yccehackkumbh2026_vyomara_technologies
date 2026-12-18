@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { Logo } from '@/components/OpasLayout';
+import { LanguageSwitcher } from '@/components/LanguageSwitcher';
 import { HumanTwin } from '@/components/three/HumanTwin';
 import { useReducedMotion } from 'motion/react';
 import {
@@ -299,6 +300,7 @@ function Navbar() {
         </nav>
 
         <div className="flex items-center gap-2">
+          <LanguageSwitcher light={!scrolled} />
           <Link
             to="/app/sequence-lab"
             className={cn(
