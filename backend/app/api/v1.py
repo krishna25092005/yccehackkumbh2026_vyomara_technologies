@@ -11,7 +11,16 @@ from typing import Annotated, Any
 import numpy as np
 import pandas as pd
 import torch
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
+from fastapi import (
+    APIRouter,
+    Body,
+    Depends,
+    File,
+    Form,
+    HTTPException,
+    Query,
+    UploadFile,
+)
 from fastapi.responses import FileResponse, PlainTextResponse
 
 from app.bionemo.nim_client import (
@@ -21,16 +30,37 @@ from app.bionemo.nim_client import (
     get_bionemo_status,
     run_genmol_generate,
 )
+from app.chat.ably_service import (
+    AblyDisabledError,
+    AblyServiceError,
+    channel_name_for_room,
+    create_ably_token_request,
+    get_ably_status,
+    normalize_room_id,
+    publish_chat_event,
+)
+from app.compounds import (
+    CompoundNotFoundError,
+    CompoundServiceError,
+    get_compound,
+    get_conformer_sdf,
+    search_compounds,
+)
 from app.core.auth import (
     AuthenticatedUser,
     get_optional_user,
     require_authenticated_user,
 )
 from app.core.config import get_settings
+from app.core.provenance import DATA_SOURCES
 from app.db.repository import get_repository
 from app.ml.inference import SequenceAnalysisResult, analyze_fasta_sequences
 from app.schemas.api import (
+    AblyTokenRequestBody,
     AnalyzeFastaTextRequest,
+    ChatMessageCreateRequest,
+    ChatReactionRequest,
+    ChatRoomCreateRequest,
     DiffDockRequest,
     GenMolRequest,
     HealthResponse,
@@ -170,6 +200,7 @@ def health_check() -> HealthResponse:
             "eval_report_exists": settings.EVAL_REPORT_PATH.exists(),
             "bionemo_docking_enabled": settings.bionemo_docking_enabled,
             "bionemo_genmol_enabled": settings.bionemo_genmol_enabled,
+            "ably_chat_enabled": settings.is_ably_configured,
         },
     )
 
@@ -608,3 +639,279 @@ def run_bionemo_genmol(
         },
     )
     return out
+
+
+# ---------------------------------------------------------------------------
+# Compound reference data: identity, computed properties, and 3D conformers.
+# ---------------------------------------------------------------------------
+
+
+@router.get("/compounds/resolve", tags=["Compound Reference"])
+def resolve_compound_record(
+    query: Annotated[str, Query(min_length=1, description="Compound name, synonym, or id.")],
+    include_conformer: Annotated[bool, Query()] = True,
+) -> dict[str, Any]:
+    """Resolve one compound to its identity, computed properties, and 3D conformer."""
+    if not get_settings().COMPOUND_LOOKUP_ENABLED:
+        raise HTTPException(status_code=503, detail="Compound reference lookup is disabled.")
+    try:
+        # Always resolve the conformer (it is cached) so conformer_available is
+        # truthful; include_conformer only decides whether the SDF block itself
+        # rides along, since callers that just render properties do not want it.
+        record = get_compound(query, include_conformer=True)
+    except CompoundNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except CompoundServiceError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    return record.to_dict(include_conformer=include_conformer)
+
+
+@router.get("/compounds/search", tags=["Compound Reference"])
+def search_compound_records(
+    query: Annotated[str, Query(min_length=1)],
+    limit: Annotated[int, Query(ge=1, le=25)] = 10,
+) -> dict[str, Any]:
+    """Return lightweight compound matches for a picker."""
+    if not get_settings().COMPOUND_LOOKUP_ENABLED:
+        raise HTTPException(status_code=503, detail="Compound reference lookup is disabled.")
+    try:
+        matches = search_compounds(query, limit=limit)
+    except CompoundServiceError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    return {"count": len(matches), "matches": matches}
+
+
+@router.get(
+    "/compounds/{compound_id}/conformer",
+    tags=["Compound Reference"],
+    response_class=PlainTextResponse,
+)
+def get_compound_conformer(compound_id: int) -> str:
+    """Return a compound's precomputed 3D conformer as an SDF block for 3Dmol.js."""
+    if not get_settings().COMPOUND_LOOKUP_ENABLED:
+        raise HTTPException(status_code=503, detail="Compound reference lookup is disabled.")
+    try:
+        sdf, note = get_conformer_sdf(compound_id)
+    except CompoundServiceError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    if sdf is None:
+        raise HTTPException(status_code=404, detail=note or "No 3D conformer available.")
+    return sdf
+
+
+@router.get("/evaluation/data-sources", tags=["Evaluation & Audit"])
+def list_data_sources() -> dict[str, Any]:
+    """Provenance for every external dataset and service the platform draws on."""
+    return {
+        "count": len(DATA_SOURCES),
+        "sources": DATA_SOURCES,
+    }
+
+
+# ----------------------------------------------------------------------
+# Researcher Group Chat (Ably Realtime + Dual Persistence)
+# ----------------------------------------------------------------------
+
+
+def _resolve_chat_actor(
+    *,
+    user: AuthenticatedUser | None,
+    fallback_id: str | None = None,
+    fallback_name: str | None = None,
+    fallback_role: str | None = None,
+    fallback_org: str | None = None,
+) -> dict[str, Any]:
+    if user is not None:
+        return {
+            "sender_id": user.user_id,
+            "sender_name": user.full_name or user.email or "Verified Researcher",
+            "sender_role": (fallback_role or "").strip() or user.role or "researcher",
+            "sender_org": (fallback_org or "").strip() or user.organization,
+            "verified_auth": True,
+        }
+    clean_id = (fallback_id or "").strip() or f"researcher-{uuid.uuid4().hex[:8]}"
+    clean_name = (fallback_name or "").strip() or "Researcher"
+    return {
+        "sender_id": clean_id[:128],
+        "sender_name": clean_name[:80],
+        "sender_role": ((fallback_role or "").strip() or "researcher")[:60],
+        "sender_org": ((fallback_org or "").strip() or None),
+        "verified_auth": False,
+    }
+
+
+@router.get("/chat/status", tags=["Researcher Chat"])
+def chat_status() -> dict[str, Any]:
+    """Return Ably Realtime readiness and channel configuration."""
+    return get_ably_status()
+
+
+@router.post("/chat/token", tags=["Researcher Chat"])
+async def mint_ably_chat_token(
+    body: Annotated[AblyTokenRequestBody | None, Body()] = None,
+    user: Annotated[AuthenticatedUser | None, Depends(get_optional_user)] = None,
+) -> dict[str, Any]:
+    """Sign a scoped Ably TokenRequest so researchers connect over WebSockets without exposing ABLY_API_KEY."""
+    client_id = (
+        user.user_id
+        if user is not None
+        else ((body.client_id if body else None) or f"researcher-{uuid.uuid4().hex[:8]}")
+    )
+    try:
+        return await create_ably_token_request(client_id=client_id)
+    except AblyDisabledError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except AblyServiceError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+
+@router.get("/chat/rooms", tags=["Researcher Chat"])
+def list_chat_rooms(
+    _: Annotated[AuthenticatedUser | None, Depends(get_optional_user)] = None,
+) -> dict[str, Any]:
+    """List researcher group chat channels with Ably channel names and recent activity."""
+    rooms = get_repository().list_chat_rooms()
+    for room in rooms:
+        room["ably_channel"] = channel_name_for_room(room["id"])
+    return {"rooms": rooms, "ably_enabled": get_settings().is_ably_configured}
+
+
+@router.post("/chat/rooms", tags=["Researcher Chat"])
+async def create_chat_room(
+    req: ChatRoomCreateRequest,
+    user: Annotated[AuthenticatedUser | None, Depends(get_optional_user)] = None,
+) -> dict[str, Any]:
+    """Create a new researcher discussion channel and notify connected clients."""
+    try:
+        room_id = normalize_room_id(req.room_id or req.name)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    actor = _resolve_chat_actor(
+        user=user,
+        fallback_name=req.created_by,
+    )
+    room = get_repository().create_chat_room(
+        room_id=room_id,
+        name=req.name.strip(),
+        topic=req.topic.strip(),
+        description=req.description.strip(),
+        created_by=actor["sender_name"],
+    )
+    room["ably_channel"] = channel_name_for_room(room["id"])
+    room.setdefault("message_count", 0)
+    await publish_chat_event(room_id=None, event_name="room_created", data=room, lobby=True)
+    return room
+
+
+@router.get("/chat/rooms/{room_id}/messages", tags=["Researcher Chat"])
+def get_chat_room_messages(
+    room_id: str,
+    limit: int = Query(default=80, ge=1, le=200),
+    _: Annotated[AuthenticatedUser | None, Depends(get_optional_user)] = None,
+) -> dict[str, Any]:
+    """Fetch chronological persisted message history for a researcher group chat room."""
+    try:
+        clean_room = normalize_room_id(room_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    repo = get_repository()
+    room = repo.get_chat_room(clean_room)
+    if room is None:
+        raise HTTPException(status_code=404, detail=f"Chat room '{clean_room}' not found.")
+
+    messages = repo.list_chat_messages(clean_room, limit=limit)
+    return {
+        "room": {**room, "ably_channel": channel_name_for_room(clean_room)},
+        "count": len(messages),
+        "messages": messages,
+    }
+
+
+@router.post("/chat/rooms/{room_id}/messages", tags=["Researcher Chat"])
+async def post_chat_message(
+    room_id: str,
+    req: ChatMessageCreateRequest,
+    user: Annotated[AuthenticatedUser | None, Depends(get_optional_user)] = None,
+) -> dict[str, Any]:
+    """Persist a group chat message and broadcast it immediately over Ably."""
+    try:
+        clean_room = normalize_room_id(room_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    repo = get_repository()
+    room = repo.get_chat_room(clean_room)
+    if room is None:
+        raise HTTPException(status_code=404, detail=f"Chat room '{clean_room}' not found.")
+
+    content = req.content.strip()
+    if not content:
+        raise HTTPException(status_code=400, detail="Message content cannot be empty.")
+
+    actor = _resolve_chat_actor(
+        user=user,
+        fallback_id=req.sender_id,
+        fallback_name=req.sender_name,
+        fallback_role=req.sender_role,
+        fallback_org=req.sender_org,
+    )
+    saved = repo.save_chat_message(
+        room_id=clean_room,
+        sender_id=actor["sender_id"],
+        sender_name=actor["sender_name"],
+        sender_role=actor["sender_role"],
+        sender_org=actor["sender_org"],
+        verified_auth=actor["verified_auth"],
+        content=content,
+        message_type=req.message_type,
+        attachment=req.attachment.model_dump() if req.attachment is not None else None,
+        reply_to_id=req.reply_to_id,
+    )
+    realtime_published = await publish_chat_event(
+        room_id=clean_room,
+        event_name="message",
+        data=saved,
+    )
+    return {
+        "message": saved,
+        "ably_channel": channel_name_for_room(clean_room),
+        "realtime_published": realtime_published,
+    }
+
+
+@router.post("/chat/rooms/{room_id}/messages/{message_id}/reactions", tags=["Researcher Chat"])
+async def toggle_chat_message_reaction(
+    room_id: str,
+    message_id: str,
+    req: ChatReactionRequest,
+    user: Annotated[AuthenticatedUser | None, Depends(get_optional_user)] = None,
+) -> dict[str, Any]:
+    """Toggle a peer-review reaction on a message and broadcast the update over Ably."""
+    try:
+        clean_room = normalize_room_id(room_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    actor_id = user.user_id if user is not None else ((req.actor_id or "").strip() or "researcher-anon")
+    updated = get_repository().toggle_chat_reaction(
+        room_id=clean_room,
+        message_id=message_id,
+        reaction=req.reaction,
+        actor_id=actor_id[:128],
+    )
+    if updated is None:
+        raise HTTPException(status_code=404, detail=f"Message '{message_id}' not found in '{clean_room}'.")
+
+    realtime_published = await publish_chat_event(
+        room_id=clean_room,
+        event_name="reaction",
+        data={"id": updated["id"], "room_id": clean_room, "reactions": updated["reactions"]},
+    )
+    return {
+        "message": updated,
+        "realtime_published": realtime_published,
+    }

@@ -102,3 +102,51 @@ class GenMolRequest(BaseModel):
     scoring: Literal["QED", "LogP"] = "QED"
     unique: bool = True
     filter_substructure: bool = False
+
+
+class AblyTokenRequestBody(BaseModel):
+    """Optional identity hints for minting a scoped Ably TokenRequest."""
+
+    client_id: str | None = Field(default=None, max_length=128)
+    display_name: str | None = Field(default=None, max_length=80)
+
+
+class ChatRoomCreateRequest(BaseModel):
+    """Create a new researcher discussion room."""
+
+    name: str = Field(..., min_length=2, max_length=60)
+    topic: str = Field(default="", max_length=140)
+    description: str = Field(default="", max_length=300)
+    room_id: str | None = Field(default=None, max_length=49)
+    created_by: str | None = Field(default=None, max_length=80)
+
+
+class ChatAttachment(BaseModel):
+    """Optional PATHOSCOPE research artifact reference attached to a chat message."""
+
+    kind: Literal["fasta_job", "simulation_run", "pdb_target", "mutation"]
+    ref_id: str = Field(..., min_length=1, max_length=128)
+    title: str = Field(..., min_length=1, max_length=140)
+    subtitle: str | None = Field(default=None, max_length=200)
+    metrics: dict[str, Any] = Field(default_factory=dict)
+    route: str | None = Field(default=None, max_length=160)
+
+
+class ChatMessageCreateRequest(BaseModel):
+    """Post a message to a researcher group chat room and broadcast over Ably."""
+
+    content: str = Field(..., min_length=1, max_length=4000)
+    message_type: Literal["text", "finding", "system"] = "text"
+    sender_id: str | None = Field(default=None, max_length=128)
+    sender_name: str | None = Field(default=None, max_length=80)
+    sender_role: str | None = Field(default=None, max_length=60)
+    sender_org: str | None = Field(default=None, max_length=100)
+    reply_to_id: str | None = Field(default=None, max_length=64)
+    attachment: ChatAttachment | None = None
+
+
+class ChatReactionRequest(BaseModel):
+    """Toggle a peer-review reaction on a researcher group chat message."""
+
+    reaction: Literal["verify", "flag", "insight", "ack"]
+    actor_id: str | None = Field(default=None, max_length=128)

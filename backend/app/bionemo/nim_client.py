@@ -11,18 +11,22 @@ from app.core.logging import get_logger
 
 logger = get_logger("app.bionemo.nim_client")
 
-# Curated small-molecule probe presets (PubChem canonical SMILES)
+# Curated small-molecule probe presets. "lookup" resolves a real 3D conformer via
+# app.compounds; "smiles" is the offline fallback when that lookup is unavailable.
 CURATED_LIGAND_PRESETS: dict[str, dict[str, str]] = {
     "nirmatrelvir": {
         "name": "Nirmatrelvir (Paxlovid Mpro inhibitor probe)",
+        "lookup": "Nirmatrelvir",
         "smiles": "O=C1NCC[C@H]1C[C@H](NC([C@H]2N(C[C@H]3[C@@H]2C3(C)C)C([C@@H](NC(C(F)(F)F)=O)C(C)(C)C)=O)=O)C#N",
     },
     "camostat": {
         "name": "Camostat (TMPRSS2 host protease inhibitor probe)",
+        "lookup": "Camostat",
         "smiles": "CN(C)C(=O)COC(=O)CC1=CC=C(C=C1)OC(=O)C2=CC=C(C=C2)N=C(N)N",
     },
     "aspirin_control": {
         "name": "Aspirin (baseline negative small-molecule probe)",
+        "lookup": "Aspirin",
         "smiles": "CC(=O)OC1=CC=CC=C1C(=O)O",
     },
 }
@@ -128,7 +132,14 @@ def resolve_ligand_input(
     ligand_preset: str | None = None,
     ligand_file_type: Literal["txt", "sdf", "mol2"] = "txt",
 ) -> tuple[str, Literal["txt", "sdf", "mol2"], str]:
-    """Resolve either an explicit ligand string or a curated preset SMILES."""
+    """Resolve either an explicit ligand string or a curated preset.
+
+    For a preset we prefer a real precomputed 3D conformer from the compound
+    reference service: DiffDock has to generate a conformer itself from bare
+    SMILES, so handing it an experimentally-derived 3D structure removes a
+    guess from the pipeline. The bundled SMILES stays as the offline fallback,
+    so docking still works with no network and no cache.
+    """
     if ligand_preset:
         key = ligand_preset.strip().lower()
         preset = CURATED_LIGAND_PRESETS.get(key)
@@ -136,6 +147,20 @@ def resolve_ligand_input(
             raise ValueError(
                 f"Unknown ligand_preset '{ligand_preset}'. Available: {sorted(CURATED_LIGAND_PRESETS)}"
             )
+
+        if get_settings().COMPOUND_LOOKUP_ENABLED:
+            try:
+                from app.compounds import get_compound
+
+                record = get_compound(preset["lookup"])
+                if record.conformer_sdf:
+                    return record.conformer_sdf, "sdf", preset["name"]
+                logger.info(
+                    "No 3D conformer for preset '%s'; falling back to SMILES.", key
+                )
+            except Exception as exc:  # never block docking on a reference lookup
+                logger.warning("Compound reference lookup failed for '%s': %s", key, exc)
+
         return preset["smiles"], "txt", preset["name"]
 
     if not ligand or not ligand.strip():

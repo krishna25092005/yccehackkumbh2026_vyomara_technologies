@@ -8,11 +8,13 @@ import {
   API_BASE,
   errorMessage,
   fetchAuditLogs,
+  fetchDataSources,
   fetchDatasets,
   fetchEvalReportMarkdown,
   fetchEvaluationMetrics,
   fetchEvidence,
   fetchLeakageAudit,
+  type DataSource,
 } from '@/lib/api';
 import { num, shortDate } from '@/lib/format';
 import { Badge, Button, Card, ErrorState, PageHeader, Spinner, StatCard, Table, Tabs } from '@/components/ui';
@@ -24,6 +26,7 @@ export default function EvaluationCenter() {
   const leakage = useQuery({ queryKey: ['leakage-audit'], queryFn: fetchLeakageAudit });
   const report = useQuery({ queryKey: ['eval-report'], queryFn: fetchEvalReportMarkdown, enabled: tab === 'report' });
   const datasets = useQuery({ queryKey: ['datasets'], queryFn: fetchDatasets, enabled: tab === 'datasets' });
+  const dataSources = useQuery({ queryKey: ['data-sources'], queryFn: fetchDataSources, enabled: tab === 'datasets' });
   const evidence = useQuery({ queryKey: ['evidence'], queryFn: () => fetchEvidence({ limit: 80 }), enabled: tab === 'evidence' });
   const auditLogs = useQuery({ queryKey: ['audit-logs-full'], queryFn: () => fetchAuditLogs(80), enabled: tab === 'audit' });
 
@@ -117,6 +120,58 @@ export default function EvaluationCenter() {
           ) : (
             <div className="prose prose-sm max-w-none prose-headings:font-semibold prose-headings:tracking-tight prose-table:text-xs">
               <Markdown remarkPlugins={[remarkGfm]}>{report.data || ''}</Markdown>
+            </div>
+          )}
+        </Card>
+      )}
+
+      {tab === 'datasets' && (
+        <Card
+          title="Data provenance"
+          className="mb-5"
+          actions={<Badge tone="gray">{dataSources.data?.count ?? 0} sources</Badge>}
+        >
+          <p className="mb-4 text-sm text-ink-soft">
+            Every external dataset, structure repository, and service the platform draws on, with
+            the licence each is used under.
+          </p>
+          {dataSources.isLoading ? (
+            <Spinner label="Loading provenance…" />
+          ) : (
+            <div className="space-y-5">
+              {Object.entries(
+                (dataSources.data?.sources ?? []).reduce<Record<string, DataSource[]>>((acc, src) => {
+                  (acc[src.category] ??= []).push(src);
+                  return acc;
+                }, {}),
+              ).map(([category, sources]) => (
+                <section key={category}>
+                  <h3 className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-ink-soft">
+                    {category}
+                  </h3>
+                  <ul className="space-y-2.5">
+                    {sources.map((src) => (
+                      <li
+                        key={src.name}
+                        className="rounded-xl border border-black/[0.06] bg-surface-2 px-3.5 py-3"
+                      >
+                        <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                          <a
+                            href={src.url}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="text-sm font-semibold text-brand-600 hover:underline"
+                          >
+                            {src.name}
+                          </a>
+                          <span className="text-[11px] text-ink-soft">{src.licence}</span>
+                        </div>
+                        <p className="mt-1 text-xs leading-relaxed text-ink-soft">{src.detail}</p>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              ))}
             </div>
           )}
         </Card>

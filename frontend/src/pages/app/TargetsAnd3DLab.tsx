@@ -10,6 +10,7 @@ import {
   fetchBioNeMoStatus,
   fetchPdbText,
   fetchVulnerabilityTargets,
+  resolveCompound,
   runBioNeMoDiffDock,
   runBioNeMoGenMol,
 } from '@/lib/api';
@@ -24,6 +25,15 @@ export default function TargetsAnd3DLab() {
   const [ligandPreset, setLigandPreset] = useState<'nirmatrelvir' | 'camostat' | 'aspirin_control'>('nirmatrelvir');
   const [dockResult, setDockResult] = useState<DiffDockResponse | null>(null);
   const [selectedPoseIdx, setSelectedPoseIdx] = useState(0);
+
+  // Identity and computed properties for the selected probe. Also tells the user
+  // whether docking gets a real 3D conformer or has to fall back to SMILES.
+  const compound = useQuery({
+    queryKey: ['compound', ligandPreset],
+    queryFn: () => resolveCompound(ligandPreset.replace('_control', ''), false),
+    staleTime: Infinity,
+    retry: false,
+  });
 
   const [genSmiles, setGenSmiles] = useState('C124CN3C1.S3(=O)(=O)CC.C4C#N.[*{12-20}]');
   const [genResult, setGenResult] = useState<GenMolResponse | null>(null);
@@ -171,6 +181,51 @@ export default function TargetsAnd3DLab() {
                   <option value="aspirin_control">Aspirin (Small-Molecule Control)</option>
                 </Select>
               </Field>
+
+              {compound.data && (
+                <dl className="grid grid-cols-2 gap-x-3 gap-y-2 rounded-xl border border-black/[0.06] bg-surface-2 px-3.5 py-3 text-xs">
+                  <div className="col-span-2">
+                    <dt className="text-ink-soft">Probe</dt>
+                    <dd className="font-semibold text-ink">{compound.data.name}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-ink-soft">Formula</dt>
+                    <dd className="font-mono text-ink">{compound.data.molecular_formula ?? '—'}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-ink-soft">Mol. weight</dt>
+                    <dd className="text-ink">{compound.data.molecular_weight ?? '—'} g/mol</dd>
+                  </div>
+                  <div>
+                    <dt className="text-ink-soft">XLogP</dt>
+                    <dd className="text-ink">{compound.data.xlogp ?? '—'}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-ink-soft">Rotatable bonds</dt>
+                    <dd className="text-ink">{compound.data.rotatable_bonds ?? '—'}</dd>
+                  </div>
+                  <div className="col-span-2">
+                    <dt className="text-ink-soft">Docking input</dt>
+                    <dd className="text-ink">
+                      {compound.data.conformer_available ? (
+                        <>
+                          <Badge tone="green">3D conformer</Badge>{' '}
+                          <span className="text-ink-soft">
+                            experimental geometry, {compound.data.heavy_atoms ?? '?'} heavy atoms
+                          </span>
+                        </>
+                      ) : (
+                        <>
+                          <Badge tone="amber">SMILES fallback</Badge>{' '}
+                          <span className="text-ink-soft">
+                            no precomputed 3D record; the docking engine generates a conformer
+                          </span>
+                        </>
+                      )}
+                    </dd>
+                  </div>
+                </dl>
+              )}
               <Button
                 className="w-full"
                 onClick={() => dockMut.mutate()}

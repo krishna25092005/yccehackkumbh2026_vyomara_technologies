@@ -64,6 +64,17 @@ class Settings(BaseSettings):
     BIONEMO_TIMEOUT_SECONDS: int = 300
     BIONEMO_MAX_POSES: int = 10
 
+    # Small-molecule reference data (identity, properties, 3D conformers).
+    # Public service, no key required; every lookup is cached under
+    # artifacts/compounds/ so a demo can run with no network.
+    COMPOUND_LOOKUP_TIMEOUT_SECONDS: int = 30
+    COMPOUND_LOOKUP_ENABLED: bool = True
+
+    # Ably Realtime (Researcher Group Chat)
+    ABLY_API_KEY: str = ""
+    ABLY_CHANNEL_PREFIX: str = "pathoscope:researchers"
+    ABLY_TOKEN_TTL_SECONDS: int = 3600
+
     # Database / Supabase settings
     DB_MODE: Literal["auto", "sqlite", "supabase"] = "auto"
     SUPABASE_URL: str = ""
@@ -94,6 +105,12 @@ class Settings(BaseSettings):
     def is_bionemo_available(self) -> bool:
         """Return True if an NVIDIA NIM key is present for optional enhancements."""
         return bool(self.NVIDIA_API_KEY.strip())
+
+    @property
+    def is_ably_configured(self) -> bool:
+        """Return True if an Ably API key (`appId.keyId:secret`) is configured."""
+        raw = self.ABLY_API_KEY.strip()
+        return bool(raw and ":" in raw and "." in raw.split(":", 1)[0])
 
     @property
     def bionemo_docking_enabled(self) -> bool:

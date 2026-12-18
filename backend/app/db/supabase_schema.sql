@@ -115,6 +115,34 @@ create table if not exists public.audit_logs (
     created_at timestamptz not null default now()
 );
 
+create table if not exists public.chat_rooms (
+    id text primary key,
+    name text not null,
+    topic text not null default '',
+    description text not null default '',
+    created_by text not null default 'system',
+    created_at timestamptz not null default now()
+);
+
+create table if not exists public.chat_messages (
+    id text primary key,
+    room_id text not null references public.chat_rooms(id) on delete cascade,
+    sender_id text not null,
+    sender_name text not null,
+    sender_role text not null default 'researcher',
+    sender_org text,
+    verified_auth boolean not null default false,
+    content text not null,
+    message_type text not null default 'text',
+    attachment jsonb,
+    reply_to_id text,
+    reactions jsonb not null default '{}'::jsonb,
+    created_at timestamptz not null default now()
+);
+
+create index if not exists idx_chat_messages_room_created
+    on public.chat_messages (room_id, created_at desc);
+
 -- Storage bucket for uploaded FASTA files (run once in SQL Editor if not created via Dashboard)
 insert into storage.buckets (id, name, public)
 values ('pathoscope-fasta', 'pathoscope-fasta', false)
@@ -149,3 +177,5 @@ alter table public.tissue_expression   enable row level security;
 alter table public.simulation_runs     enable row level security;
 alter table public.evaluation_reports  enable row level security;
 alter table public.audit_logs          enable row level security;
+alter table public.chat_rooms          enable row level security;
+alter table public.chat_messages       enable row level security;

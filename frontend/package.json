@@ -14,8 +14,10 @@
   "dependencies": {
     "@fontsource/jura": "^5.2.6",
     "@fontsource/sora": "^5.2.6",
+    "@supabase/supabase-js": "^2.120.1",
     "@tanstack/react-query": "^5.62.7",
     "3dmol": "^2.4.2",
+    "ably": "^2.30.0",
     "axios": "^1.7.9",
     "clsx": "^2.1.1",
     "lucide-react": "^0.468.0",

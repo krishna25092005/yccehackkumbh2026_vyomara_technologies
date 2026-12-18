@@ -11,6 +11,7 @@ import {
   KeyRound,
   LogOut,
   Menu,
+  MessageSquare,
   ShieldCheck,
   Sparkles,
   X,
@@ -34,6 +35,7 @@ const LAB_NAV: NavItem[] = [
   { to: '/app/simulation', label: 'Simulation Lab', icon: <FlaskConical className="h-4 w-4" /> },
   { to: '/app/targets', label: '3Dmol & BioNeMo', icon: <Box className="h-4 w-4" /> },
   { to: '/app/evaluation', label: 'Evaluation & Audit', icon: <ShieldCheck className="h-4 w-4" /> },
+  { to: '/app/chat', label: 'Researcher Chat', icon: <MessageSquare className="h-4 w-4" /> },
 ];
 
 export function Logo({ className, light }: { className?: string; light?: boolean }) {
@@ -218,7 +220,7 @@ export function AppShell() {
                   </div>
                 </div>
                 <button
-                  onClick={signOut}
+                  onClick={() => void signOut()}
                   className="flex h-10 w-10 items-center justify-center rounded-full bg-white text-ink-soft shadow-soft transition hover:bg-ink-black hover:text-white"
                   aria-label="Sign out"
                   title="Sign out"
@@ -227,14 +229,21 @@ export function AppShell() {
                 </button>
               </>
             ) : (
-              <Button
-                size="sm"
-                variant="outline"
-                icon={<KeyRound className="h-3.5 w-3.5" />}
-                onClick={() => setAuthModal(true)}
-              >
-                Researcher JWT
-              </Button>
+              <>
+                <button
+                  onClick={() => setAuthModal(true)}
+                  className="hidden h-10 w-10 items-center justify-center rounded-full bg-white text-ink-soft shadow-soft transition hover:bg-ink-black hover:text-white sm:flex"
+                  aria-label="Paste a researcher JWT"
+                  title="Paste a researcher JWT"
+                >
+                  <KeyRound className="h-4 w-4" />
+                </button>
+                <Link to="/sign-in">
+                  <Button size="sm" variant="outline">
+                    Sign in
+                  </Button>
+                </Link>
+              </>
             )}
           </div>
         </header>

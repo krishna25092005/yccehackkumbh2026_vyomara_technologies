@@ -412,3 +412,60 @@ export interface GenMolResponse {
   molecule_count: number;
   molecules: { smiles: string; score: number | null }[];
 }
+
+export type ChatReactionKey = 'verify' | 'flag' | 'insight' | 'ack';
+
+export interface AblyStatusResponse {
+  enabled: boolean;
+  channel_prefix: string;
+  key_id: string | null;
+  token_ttl_seconds: number;
+  auth_required: boolean;
+}
+
+export interface ChatAttachment {
+  kind: 'fasta_job' | 'simulation_run' | 'pdb_target' | 'mutation';
+  ref_id: string;
+  title: string;
+  subtitle?: string | null;
+  metrics?: Record<string, unknown>;
+  route?: string | null;
+}
+
+export interface ChatMessage {
+  id: string;
+  room_id: string;
+  sender_id: string;
+  sender_name: string;
+  sender_role: string;
+  sender_org: string | null;
+  verified_auth: boolean;
+  content: string;
+  message_type: 'text' | 'finding' | 'system';
+  attachment: ChatAttachment | null;
+  reply_to_id: string | null;
+  reactions: Partial<Record<ChatReactionKey, string[]>>;
+  created_at: string;
+}
+
+export interface ChatRoom {
+  id: string;
+  name: string;
+  topic: string;
+  description: string;
+  created_by: string;
+  created_at: string;
+  ably_channel: string;
+  message_count?: number;
+  last_message_at?: string | null;
+  last_sender_name?: string | null;
+  last_message_preview?: string | null;
+}
+
+export interface ChatOnlineMember {
+  clientId: string;
+  name: string;
+  role: string;
+  org?: string | null;
+  verified?: boolean;
+}

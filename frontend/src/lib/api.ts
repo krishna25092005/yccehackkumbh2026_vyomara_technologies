@@ -1,6 +1,11 @@
 import axios, { AxiosError } from 'axios';
 import type {
+  AblyStatusResponse,
   BioNeMoStatusResponse,
+  ChatAttachment,
+  ChatMessage,
+  ChatReactionKey,
+  ChatRoom,
   DiffDockResponse,
   EvaluationMetricsResponse,
   FastaJobResponse,
@@ -199,6 +204,60 @@ export async function fetchDatasets() {
   return data;
 }
 
+export interface DataSource {
+  category: string;
+  name: string;
+  detail: string;
+  url: string;
+  licence: string;
+}
+
+/** Provenance for every external dataset and service behind the predictions. */
+export async function fetchDataSources() {
+  const { data } = await apiClient.get<{ count: number; sources: DataSource[] }>(
+    '/evaluation/data-sources',
+  );
+  return data;
+}
+
+export interface CompoundRecord {
+  compound_id: number;
+  name: string;
+  iupac_name: string | null;
+  molecular_formula: string | null;
+  molecular_weight: number | null;
+  smiles: string | null;
+  connectivity_smiles: string | null;
+  inchi_key: string | null;
+  xlogp: number | null;
+  tpsa: number | null;
+  charge: number | null;
+  hbond_donors: number | null;
+  hbond_acceptors: number | null;
+  rotatable_bonds: number | null;
+  heavy_atoms: number | null;
+  synonyms: string[];
+  conformer_sdf?: string | null;
+  conformer_available: boolean;
+  conformer_note: string | null;
+  source: string;
+}
+
+/** Resolve a compound to identity, computed properties, and a 3D conformer. */
+export async function resolveCompound(query: string, includeConformer = true) {
+  const { data } = await apiClient.get<CompoundRecord>('/compounds/resolve', {
+    params: { query, include_conformer: includeConformer },
+  });
+  return data;
+}
+
+export async function fetchCompoundConformer(compoundId: number) {
+  const { data } = await apiClient.get<string>(`/compounds/${compoundId}/conformer`, {
+    responseType: 'text',
+  });
+  return data;
+}
+
 export async function fetchEvidence(params?: { mutation?: string; domain?: string; source?: string; limit?: number }) {
   const { data } = await apiClient.get<{ count: number; records: Record<string, unknown>[] }>('/evidence', { params });
   return data;
@@ -250,5 +309,79 @@ export async function fetchAuthMe() {
     role: string;
     full_name: string | null;
   }>('/auth/me');
+  return data;
+}
+
+export async function fetchChatStatus(): Promise<AblyStatusResponse> {
+  const { data } = await apiClient.get<AblyStatusResponse>('/chat/status');
+  return data;
+}
+
+export async function mintAblyChatToken(payload?: {
+  client_id?: string;
+  display_name?: string;
+}): Promise<Record<string, unknown>> {
+  const { data } = await apiClient.post<Record<string, unknown>>('/chat/token', payload ?? {});
+  return data;
+}
+
+export async function fetchChatRooms(): Promise<{ rooms: ChatRoom[]; ably_enabled: boolean }> {
+  const { data } = await apiClient.get<{ rooms: ChatRoom[]; ably_enabled: boolean }>('/chat/rooms');
+  return data;
+}
+
+export async function createChatRoom(payload: {
+  name: string;
+  topic?: string;
+  description?: string;
+  room_id?: string;
+  created_by?: string;
+}): Promise<ChatRoom> {
+  const { data } = await apiClient.post<ChatRoom>('/chat/rooms', payload);
+  return data;
+}
+
+export async function fetchChatMessages(
+  roomId: string,
+  limit = 80,
+): Promise<{ room: ChatRoom; count: number; messages: ChatMessage[] }> {
+  const { data } = await apiClient.get<{ room: ChatRoom; count: number; messages: ChatMessage[] }>(
+    `/chat/rooms/${roomId}/messages`,
+    { params: { limit } },
+  );
+  return data;
+}
+
+export async function sendChatMessage(
+  roomId: string,
+  payload: {
+    content: string;
+    message_type?: 'text' | 'finding' | 'system';
+    sender_id?: string;
+    sender_name?: string;
+    sender_role?: string;
+    sender_org?: string | null;
+    reply_to_id?: string | null;
+    attachment?: ChatAttachment | null;
+  },
+): Promise<{ message: ChatMessage; ably_channel: string; realtime_published: boolean }> {
+  const { data } = await apiClient.post<{
+    message: ChatMessage;
+    ably_channel: string;
+    realtime_published: boolean;
+  }>(`/chat/rooms/${roomId}/messages`, payload);
+  return data;
+}
+
+export async function toggleChatReaction(
+  roomId: string,
+  messageId: string,
+  reaction: ChatReactionKey,
+  actorId?: string,
+): Promise<{ message: ChatMessage; realtime_published: boolean }> {
+  const { data } = await apiClient.post<{ message: ChatMessage; realtime_published: boolean }>(
+    `/chat/rooms/${roomId}/messages/${messageId}/reactions`,
+    { reaction, actor_id: actorId },
+  );
   return data;
 }

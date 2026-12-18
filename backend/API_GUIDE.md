@@ -52,3 +52,10 @@ Interactive Swagger UI: `http://localhost:8000/docs`
 - `GET /bionemo/status` -> Readiness, presets (`nirmatrelvir`, `camostat`, `aspirin_control`), and supported PDB targets (`6M0J`, `6VXX`).
 - `POST /bionemo/diffdock` -> Molecular docking of a small-molecule ligand (`ligand` or `ligand_preset`) against `6M0J`/`6VXX` via NVIDIA DiffDock NIM (returns confidence-ranked SDF poses for `3Dmol.js`).
 - `POST /bionemo/genmol` -> SAFE/SMILES molecule generation via NVIDIA GenMol NIM (requires `ENABLE_BIONEMO_GENMOL=true`).
+
+### 8. Researcher Group Chat (Ably Realtime + Dual Persistence)
+- `GET /chat/status` -> Ably Realtime readiness, `channel_prefix`, and non-secret `key_id`.
+- `POST /chat/token` -> Signs a scoped Ably `TokenRequest` (`clientId` + `pathoscope:researchers:*` capability) without exposing `ABLY_API_KEY`.
+- `GET /chat/rooms` & `POST /chat/rooms` -> List or create multi-researcher channels (`general-surveillance`, `sequence-triage`, `ode-tropism-lab`, `targets-bionemo`, plus custom rooms).
+- `GET /chat/rooms/{room_id}/messages` & `POST /chat/rooms/{room_id}/messages` -> Load chronological history or persist + broadcast a message (supports `finding` escalation, `reply_to_id`, and attached FASTA/ODE/PDB artifacts) over Ably.
+- `POST /chat/rooms/{room_id}/messages/{message_id}/reactions` -> Toggle peer-review reactions (`verify`, `flag`, `insight`, `ack`) and broadcast updates over Ably.

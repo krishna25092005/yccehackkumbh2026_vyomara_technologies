@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Activity, ArrowUpRight, Box, Cpu, Database, Dna, FlaskConical, ShieldCheck } from 'lucide-react';
+import { Activity, ArrowUpRight, Box, Cpu, Database, Dna, FlaskConical, MessageSquare, ShieldCheck } from 'lucide-react';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { toast } from 'sonner';
 import {
@@ -176,6 +176,7 @@ export default function Dashboard() {
               { to: '/app/tropism', title: '3D Organ Twin', desc: 'Three.js body + HPA/GTEx receptor densities', icon: Activity },
               { to: '/app/simulation', title: 'Coupled ODE Lab', desc: 'Interactive sliders & 6-scenario What-If', icon: FlaskConical },
               { to: '/app/targets', title: '3Dmol & BioNeMo', desc: '6M0J/6VXX heatmaps + DiffDock ligand poses', icon: Box },
+              { to: '/app/chat', title: 'Researcher Chat', desc: 'Live Ably channels · Presence & FASTA/ODE sharing', icon: MessageSquare },
             ].map((item) => (
               <Link
                 key={item.to}

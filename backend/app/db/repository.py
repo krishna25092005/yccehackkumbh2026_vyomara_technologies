@@ -49,6 +49,7 @@ class PersistenceRepository:
                 self.settings.SUPABASE_SERVICE_ROLE_KEY,
             )
         self._init_sqlite()
+        self._chat_rooms_synced = False
 
     def _connect_sqlite(self) -> sqlite3.Connection:
         conn = sqlite3.connect(str(self.settings.LOCAL_SQLITE_PATH))
@@ -161,6 +162,31 @@ class PersistenceRepository:
                     detail_json TEXT NOT NULL,
                     created_at TEXT NOT NULL
                 );
+                CREATE TABLE IF NOT EXISTS chat_rooms (
+                    id TEXT PRIMARY KEY,
+                    name TEXT NOT NULL,
+                    topic TEXT NOT NULL DEFAULT '',
+                    description TEXT NOT NULL DEFAULT '',
+                    created_by TEXT NOT NULL DEFAULT 'system',
+                    created_at TEXT NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS chat_messages (
+                    id TEXT PRIMARY KEY,
+                    room_id TEXT NOT NULL,
+                    sender_id TEXT NOT NULL,
+                    sender_name TEXT NOT NULL,
+                    sender_role TEXT NOT NULL DEFAULT 'researcher',
+                    sender_org TEXT,
+                    verified_auth INTEGER NOT NULL DEFAULT 0,
+                    content TEXT NOT NULL,
+                    message_type TEXT NOT NULL DEFAULT 'text',
+                    attachment_json TEXT,
+                    reply_to_id TEXT,
+                    reactions_json TEXT NOT NULL DEFAULT '{}',
+                    created_at TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS idx_chat_messages_room_created
+                    ON chat_messages(room_id, created_at DESC);
                 """
             )
             # Upgrade pre-existing SQLite databases missing user_id on analysis_jobs
@@ -1010,6 +1036,343 @@ class PersistenceRepository:
                 }
                 for r in rows
             ]
+
+    # ------------------------------------------------------------------
+    # Researcher Group Chat (Rooms & Messages)
+    # ------------------------------------------------------------------
+
+    @staticmethod
+    def _normalize_chat_message_sqlite(row: sqlite3.Row) -> dict[str, Any]:
+        raw_att = row["attachment_json"]
+        raw_react = row["reactions_json"]
+        return {
+            "id": row["id"],
+            "room_id": row["room_id"],
+            "sender_id": row["sender_id"],
+            "sender_name": row["sender_name"],
+            "sender_role": row["sender_role"],
+            "sender_org": row["sender_org"],
+            "verified_auth": bool(row["verified_auth"]),
+            "content": row["content"],
+            "message_type": row["message_type"],
+            "attachment": json.loads(raw_att) if raw_att else None,
+            "reply_to_id": row["reply_to_id"],
+            "reactions": json.loads(raw_react) if raw_react else {},
+            "created_at": row["created_at"],
+        }
+
+    @staticmethod
+    def _normalize_chat_message_supa(row: dict[str, Any]) -> dict[str, Any]:
+        return {
+            "id": row["id"],
+            "room_id": row["room_id"],
+            "sender_id": row["sender_id"],
+            "sender_name": row["sender_name"],
+            "sender_role": row.get("sender_role") or "researcher",
+            "sender_org": row.get("sender_org"),
+            "verified_auth": bool(row.get("verified_auth")),
+            "content": row["content"],
+            "message_type": row.get("message_type") or "text",
+            "attachment": row.get("attachment"),
+            "reply_to_id": row.get("reply_to_id"),
+            "reactions": row.get("reactions") or {},
+            "created_at": row["created_at"],
+        }
+
+    def ensure_default_chat_rooms(self) -> None:
+        from app.chat.ably_service import DEFAULT_CHAT_ROOMS
+
+        now = datetime.now(UTC).isoformat()
+        rows_supa: list[dict[str, Any]] = []
+        with self._connect_sqlite() as conn:
+            for room in DEFAULT_CHAT_ROOMS:
+                conn.execute(
+                    """
+                    INSERT OR IGNORE INTO chat_rooms (
+                        id, name, topic, description, created_by, created_at
+                    ) VALUES (?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        room["id"],
+                        room["name"],
+                        room["topic"],
+                        room["description"],
+                        "system",
+                        now,
+                    ),
+                )
+                rows_supa.append(
+                    {
+                        "id": room["id"],
+                        "name": room["name"],
+                        "topic": room["topic"],
+                        "description": room["description"],
+                        "created_by": "system",
+                        "created_at": now,
+                    }
+                )
+        if not self._chat_rooms_synced and rows_supa:
+            self._supa_upsert("chat_rooms", rows_supa, on_conflict="id")
+            self._chat_rooms_synced = True
+
+    def create_chat_room(
+        self,
+        *,
+        room_id: str,
+        name: str,
+        topic: str = "",
+        description: str = "",
+        created_by: str = "researcher",
+    ) -> dict[str, Any]:
+        self.ensure_default_chat_rooms()
+        now = datetime.now(UTC).isoformat()
+        with self._connect_sqlite() as conn:
+            existing = conn.execute("SELECT * FROM chat_rooms WHERE id = ?", (room_id,)).fetchone()
+            if existing:
+                return dict(existing)
+            conn.execute(
+                """
+                INSERT INTO chat_rooms (id, name, topic, description, created_by, created_at)
+                VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                (room_id, name, topic, description, created_by, now),
+            )
+        row = {
+            "id": room_id,
+            "name": name,
+            "topic": topic,
+            "description": description,
+            "created_by": created_by,
+            "created_at": now,
+        }
+        self._supa_upsert("chat_rooms", row, on_conflict="id")
+        return row
+
+    def get_chat_room(self, room_id: str) -> dict[str, Any] | None:
+        self.ensure_default_chat_rooms()
+        supa_rows = self._supa_select("chat_rooms", filters={"id": room_id}, limit=1)
+        if supa_rows:
+            return supa_rows[0]
+        with self._connect_sqlite() as conn:
+            row = conn.execute(
+                "SELECT id, name, topic, description, created_by, created_at FROM chat_rooms WHERE id = ?",
+                (room_id,),
+            ).fetchone()
+            return dict(row) if row else None
+
+    def list_chat_rooms(self) -> list[dict[str, Any]]:
+        self.ensure_default_chat_rooms()
+        supa_rooms = self._supa_select("chat_rooms", order_col="created_at", desc=False)
+        if supa_rooms is not None and len(supa_rooms) > 0:
+            rooms = [dict(r) for r in supa_rooms]
+            recent_msgs = self._supa_select(
+                "chat_messages",
+                columns="room_id, sender_name, content, created_at",
+                order_col="created_at",
+                desc=True,
+                limit=200,
+            )
+            if recent_msgs is not None:
+                stats: dict[str, dict[str, Any]] = {}
+                for msg in recent_msgs:
+                    rid = msg["room_id"]
+                    st = stats.setdefault(
+                        rid,
+                        {
+                            "message_count": 0,
+                            "last_message_at": msg["created_at"],
+                            "last_sender_name": msg["sender_name"],
+                            "last_message_preview": str(msg["content"])[:90],
+                        },
+                    )
+                    st["message_count"] += 1
+                for r in rooms:
+                    st = stats.get(r["id"], {})
+                    r["message_count"] = st.get("message_count", 0)
+                    r["last_message_at"] = st.get("last_message_at")
+                    r["last_sender_name"] = st.get("last_sender_name")
+                    r["last_message_preview"] = st.get("last_message_preview")
+                return rooms
+
+        with self._connect_sqlite() as conn:
+            rooms = [
+                dict(r)
+                for r in conn.execute(
+                    "SELECT id, name, topic, description, created_by, created_at FROM chat_rooms ORDER BY created_at ASC"
+                ).fetchall()
+            ]
+            counts = {
+                r["room_id"]: r["cnt"]
+                for r in conn.execute(
+                    "SELECT room_id, COUNT(*) AS cnt FROM chat_messages GROUP BY room_id"
+                ).fetchall()
+            }
+            latest_rows = conn.execute(
+                """
+                SELECT m.room_id, m.sender_name, m.content, m.created_at
+                FROM chat_messages m
+                INNER JOIN (
+                    SELECT room_id, MAX(created_at) AS max_ts
+                    FROM chat_messages
+                    GROUP BY room_id
+                ) latest ON m.room_id = latest.room_id AND m.created_at = latest.max_ts
+                """
+            ).fetchall()
+            latest = {r["room_id"]: dict(r) for r in latest_rows}
+            for r in rooms:
+                last = latest.get(r["id"])
+                r["message_count"] = counts.get(r["id"], 0)
+                r["last_message_at"] = last["created_at"] if last else None
+                r["last_sender_name"] = last["sender_name"] if last else None
+                r["last_message_preview"] = str(last["content"])[:90] if last else None
+            return rooms
+
+    def list_chat_messages(self, room_id: str, *, limit: int = 80) -> list[dict[str, Any]]:
+        self.ensure_default_chat_rooms()
+        supa_rows = self._supa_select(
+            "chat_messages",
+            filters={"room_id": room_id},
+            order_col="created_at",
+            desc=True,
+            limit=limit,
+        )
+        if supa_rows is not None:
+            normalized = [self._normalize_chat_message_supa(r) for r in supa_rows]
+            normalized.reverse()
+            return normalized
+
+        with self._connect_sqlite() as conn:
+            rows = conn.execute(
+                """
+                SELECT id, room_id, sender_id, sender_name, sender_role, sender_org,
+                       verified_auth, content, message_type, attachment_json,
+                       reply_to_id, reactions_json, created_at
+                FROM chat_messages
+                WHERE room_id = ?
+                ORDER BY created_at DESC
+                LIMIT ?
+                """,
+                (room_id, limit),
+            ).fetchall()
+            items = [self._normalize_chat_message_sqlite(r) for r in rows]
+            items.reverse()
+            return items
+
+    def save_chat_message(
+        self,
+        *,
+        room_id: str,
+        sender_id: str,
+        sender_name: str,
+        sender_role: str = "researcher",
+        sender_org: str | None = None,
+        verified_auth: bool = False,
+        content: str,
+        message_type: str = "text",
+        attachment: dict[str, Any] | None = None,
+        reply_to_id: str | None = None,
+    ) -> dict[str, Any]:
+        msg_id = str(uuid.uuid4())
+        now = datetime.now(UTC).isoformat()
+        reactions: dict[str, list[str]] = {}
+        with self._connect_sqlite() as conn:
+            conn.execute(
+                """
+                INSERT INTO chat_messages (
+                    id, room_id, sender_id, sender_name, sender_role, sender_org,
+                    verified_auth, content, message_type, attachment_json,
+                    reply_to_id, reactions_json, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    msg_id,
+                    room_id,
+                    sender_id,
+                    sender_name,
+                    sender_role,
+                    sender_org,
+                    int(verified_auth),
+                    content,
+                    message_type,
+                    _json_dumps(attachment) if attachment is not None else None,
+                    reply_to_id,
+                    _json_dumps(reactions),
+                    now,
+                ),
+            )
+        record = {
+            "id": msg_id,
+            "room_id": room_id,
+            "sender_id": sender_id,
+            "sender_name": sender_name,
+            "sender_role": sender_role,
+            "sender_org": sender_org,
+            "verified_auth": verified_auth,
+            "content": content,
+            "message_type": message_type,
+            "attachment": attachment,
+            "reply_to_id": reply_to_id,
+            "reactions": reactions,
+            "created_at": now,
+        }
+        self._supa_insert("chat_messages", record)
+        return record
+
+    def toggle_chat_reaction(
+        self,
+        *,
+        room_id: str,
+        message_id: str,
+        reaction: str,
+        actor_id: str,
+    ) -> dict[str, Any] | None:
+        target: dict[str, Any] | None = None
+        supa_rows = self._supa_select(
+            "chat_messages",
+            filters={"id": message_id, "room_id": room_id},
+            limit=1,
+        )
+        if supa_rows:
+            target = self._normalize_chat_message_supa(supa_rows[0])
+        else:
+            with self._connect_sqlite() as conn:
+                row = conn.execute(
+                    """
+                    SELECT id, room_id, sender_id, sender_name, sender_role, sender_org,
+                           verified_auth, content, message_type, attachment_json,
+                           reply_to_id, reactions_json, created_at
+                    FROM chat_messages
+                    WHERE id = ? AND room_id = ?
+                    """,
+                    (message_id, room_id),
+                ).fetchone()
+                if row:
+                    target = self._normalize_chat_message_sqlite(row)
+
+        if target is None:
+            return None
+
+        reactions: dict[str, list[str]] = {
+            str(k): list(v) for k, v in (target.get("reactions") or {}).items() if isinstance(v, list)
+        }
+        reactors = reactions.get(reaction, [])
+        if actor_id in reactors:
+            reactors = [r for r in reactors if r != actor_id]
+        else:
+            reactors.append(actor_id)
+        if reactors:
+            reactions[reaction] = reactors
+        else:
+            reactions.pop(reaction, None)
+
+        with self._connect_sqlite() as conn:
+            conn.execute(
+                "UPDATE chat_messages SET reactions_json = ? WHERE id = ? AND room_id = ?",
+                (_json_dumps(reactions), message_id, room_id),
+            )
+        target["reactions"] = reactions
+        self._supa_upsert("chat_messages", target, on_conflict="id")
+        return target
 
 
 _repo_singleton: PersistenceRepository | None = None
