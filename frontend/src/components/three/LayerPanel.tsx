@@ -46,7 +46,7 @@ export function LayerPanel({ columns = 1 }: { columns?: 1 | 2 }) {
                 aria-checked={layer.visible}
                 aria-label={`${layer.label} layer`}
                 onClick={() => toggleLayerVisible(layer.id)}
-                className={`relative h-5 w-9 rounded-full transition-colors ${layer.visible ? "bg-brand-600" : "bg-slate-300"}`}
+                className={`tap-area relative h-5 w-9 rounded-full transition-colors ${layer.visible ? "bg-brand-600" : "bg-slate-300"}`}
               >
                 <span
                   className={`absolute left-0.5 top-0.5 h-4 w-4 rounded-full bg-white shadow-sm transition-transform ${layer.visible ? "translate-x-4" : ""}`}

@@ -79,6 +79,28 @@ export function Compound3DmolViewer({
     };
   }, [has3d, sdf, molStyle, showSurface, spinning]);
 
+  // Keep the canvas matched to its box when the window or the column changes size.
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    let frame = 0;
+    const watcher = new ResizeObserver(() => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        const v = viewerRef.current;
+        if (v) {
+          v.resize();
+          v.render();
+        }
+      });
+    });
+    watcher.observe(el);
+    return () => {
+      cancelAnimationFrame(frame);
+      watcher.disconnect();
+    };
+  }, [has3d]);
+
   function handleReset() {
     const v = viewerRef.current;
     if (!v) return;
@@ -121,7 +143,7 @@ export function Compound3DmolViewer({
 
   return (
     <div className="space-y-3">
-      <div className="relative overflow-hidden rounded-3xl bg-[#0f172a] shadow-lift">
+      <div className="relative min-w-0 overflow-hidden rounded-3xl bg-[#0f172a] shadow-lift">
         <div
           ref={containerRef}
           className={heightClass}

@@ -86,7 +86,7 @@ function CopyTextRow({ label, value }: { label: string; value: string | null | u
         <button
           type="button"
           onClick={onCopy}
-          className="inline-flex items-center gap-1 rounded-full bg-white px-2 py-0.5 text-[11px] font-medium text-ink-soft shadow-sm hover:text-ink"
+          className="inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-1.5 text-[11px] font-medium text-ink-soft shadow-sm hover:text-ink"
         >
           {copied ? <Check className="h-3 w-3 text-emerald-600" /> : <Copy className="h-3 w-3" />}
           {copied ? 'Copied' : 'Copy'}
@@ -328,7 +328,7 @@ export default function References() {
                   href={`https://pubchem.ncbi.nlm.nih.gov/compound/${compound.compound_id}`}
                   target="_blank"
                   rel="noreferrer"
-                  className="inline-flex items-center gap-1 rounded-full bg-brand-50 px-3 py-1 text-xs font-semibold text-brand-700 hover:bg-brand-100"
+                  className="inline-flex items-center gap-1 rounded-full bg-brand-50 px-3 py-2 text-xs font-semibold text-brand-700 hover:bg-brand-100"
                 >
                   PubChem CID {compound.compound_id}
                   <ExternalLink className="h-3 w-3" />
@@ -740,7 +740,7 @@ export default function References() {
                           {(t.conservation_score * 100).toFixed(1)}%
                         </td>
                         <td>{(t.mean_predicted_escape * 100).toFixed(2)}%</td>
-                        <td className="max-w-sm text-xs text-ink-soft">{t.mechanism_rationale}</td>
+                        <td className="min-w-[16rem] max-w-sm text-xs text-ink-soft">{t.mechanism_rationale}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -789,7 +789,7 @@ export default function References() {
                             href={src.url}
                             target="_blank"
                             rel="noreferrer"
-                            className="inline-flex items-center gap-1 text-sm font-semibold text-brand-600 hover:underline"
+                            className="tap-link inline-flex items-center gap-1 text-sm font-semibold text-brand-600 hover:underline"
                           >
                             {src.name}
                             <ExternalLink className="h-3 w-3" />

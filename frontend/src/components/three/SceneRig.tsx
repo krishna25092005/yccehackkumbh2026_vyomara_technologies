@@ -84,6 +84,8 @@ export function CameraRig({ organ, inBody, bust = false, scrollRotate = false, s
   const started = useRef(false);
   // Labels at the sides leave a narrower clear area for the model.
   const aspect = Math.max(size.width - 2 * sideInset, size.width * 0.4) / size.height;
+  // On a phone the buttons above and below cover a larger share of the picture, so frame a bit wider.
+  const narrow = size.width < 480;
 
   useEffect(() => {
     const go = (target: THREE.Vector3, position: THREE.Vector3, jump = false) => {
@@ -108,6 +110,7 @@ export function CameraRig({ organ, inBody, bust = false, scrollRotate = false, s
         extent.multiplyScalar(inBody ? 2.6 : sideInset ? 1.2 : 1.45); // room for the controls around it
         center.y -= extent.y * 0.04;
       }
+      if (narrow && !bust) extent.y *= 1.18;
       const dir = new THREE.Vector3(...(BEST[organ ?? "body"])).normalize();
       const [ax, ay, az] = [Math.abs(dir.x), Math.abs(dir.y), Math.abs(dir.z)];
       const width = extent.x * Math.max(az, ay) + extent.z * ax;
@@ -128,7 +131,7 @@ export function CameraRig({ organ, inBody, bust = false, scrollRotate = false, s
     };
     frame(!started.current);
     started.current = true;
-  }, [organ, inBody, bust, aspect, camera, invalidate, api]);
+  }, [organ, inBody, bust, aspect, narrow, camera, invalidate, api]);
 
   useEffect(() => {
     if (!scrollRotate) return;

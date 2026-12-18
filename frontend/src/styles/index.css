@@ -11,6 +11,11 @@
 @tailwind utilities;
 
 @layer base {
+  /* A grid or flex child may not shrink below its content by default, so one wide chart, table or
+     long word stretches the whole column past the screen. Let grid children shrink instead. */
+  :where(.grid) > * {
+    min-width: 0;
+  }
   html {
     -webkit-tap-highlight-color: transparent;
     scroll-behavior: smooth;
@@ -107,4 +112,37 @@ body {
 .goog-text-highlight {
   background: none !important;
   box-shadow: none !important;
+}
+
+/* Touch screens: every control gets a comfortable tap size without changing the desktop design. */
+@media (max-width: 767px), (pointer: coarse) {
+  button:where(:not([role='switch']):not([data-dense])),
+  [role='tab'],
+  summary {
+    min-height: 40px;
+  }
+  select {
+    min-height: 44px;
+  }
+  input[type='range'] {
+    min-height: 28px;
+  }
+  /* Table headings stay on one line; the table scrolls sideways inside its card instead of squeezing. */
+  th {
+    white-space: nowrap;
+  }
+  /* Small switches and text links keep their look; an invisible larger area catches the finger. */
+  .tap-area {
+    position: relative;
+  }
+  /* Inline text links: taller touch box, same look and same spacing. */
+  .tap-link {
+    padding-block: 0.625rem;
+    margin-block: -0.625rem;
+  }
+  .tap-area::after {
+    content: '';
+    position: absolute;
+    inset: -10px -8px;
+  }
 }

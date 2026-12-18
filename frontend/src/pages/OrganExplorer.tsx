@@ -88,10 +88,10 @@ export default function OrganExplorer() {
         }
       />
 
-      <div className="grid gap-4 lg:grid-cols-12">
+      <div className="grid gap-4 xl:grid-cols-12">
         <Card
           title="7-Level Human Digital Twin"
-          className="lg:col-span-6"
+          className="xl:col-span-6"
           actions={
             <div className="flex flex-wrap items-center gap-1.5">
               {(
@@ -116,13 +116,13 @@ export default function OrganExplorer() {
             </div>
           }
         >
-          <HumanTwin label="3D human digital twin" callouts className="h-[560px] sm:h-[640px]" />
+          <HumanTwin label="3D human digital twin" callouts className="h-[600px] sm:h-[640px]" />
           <div className="mt-4">
             <LayerPanel />
           </div>
         </Card>
 
-        <div className="space-y-4 lg:col-span-6">
+        <div className="space-y-4 xl:col-span-6">
           <Card title={`${activeOrgan.name} — ${activeOrgan.compartmentLabel}`}>
             <p className="text-xs text-ink-soft">
               {activeOrgan.dataSource} · tropism entry index{' '}
@@ -132,7 +132,7 @@ export default function OrganExplorer() {
             <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
               {Object.entries(activeOrgan.receptors).map(([rec, val]) => (
                 <div key={rec} className="rounded-2xl bg-surface p-3">
-                  <p className="text-xs text-ink-soft">{rec}</p>
+                  <p className="break-normal text-xs text-ink-soft">{rec}</p>
                   <p className="mt-1 text-2xl font-semibold text-brand-600">{val}</p>
                   <p className="text-[11px] text-ink-soft">norm. nTPM</p>
                 </div>

@@ -117,7 +117,7 @@ export function OpasLayout() {
   }, [checkBackendHealth]);
 
   return (
-    <div className="flex min-h-screen bg-surface">
+    <div className="flex min-h-screen overflow-x-clip bg-surface">
       {/* Desktop white floating rounded sidebar (Swasth ClinicLayout) */}
       <aside className="no-print sticky top-0 hidden h-screen w-[256px] shrink-0 p-3 lg:block">
         <div className="flex h-full flex-col rounded-4xl bg-white p-4 shadow-soft">

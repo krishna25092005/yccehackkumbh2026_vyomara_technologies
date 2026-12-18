@@ -94,6 +94,28 @@ export function Protein3DmolViewer({
     };
   }, [pdbText, heatmap, colorMode, highlightSite, highlightLabel, dockedLigandSdf, spinning]);
 
+  // Keep the canvas matched to its box when the window or the column changes size.
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    let frame = 0;
+    const watcher = new ResizeObserver(() => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        const v = viewerRef.current;
+        if (v) {
+          v.resize();
+          v.render();
+        }
+      });
+    });
+    watcher.observe(el);
+    return () => {
+      cancelAnimationFrame(frame);
+      watcher.disconnect();
+    };
+  }, []);
+
   function handleReset() {
     const v = viewerRef.current;
     if (!v) return;
@@ -102,7 +124,7 @@ export function Protein3DmolViewer({
   }
 
   return (
-    <div className="relative overflow-hidden rounded-3xl bg-[#0f1d38] shadow-lift">
+    <div className="relative min-w-0 overflow-hidden rounded-3xl bg-[#0f1d38] shadow-lift">
       <div
         ref={containerRef}
         className={heightClass}

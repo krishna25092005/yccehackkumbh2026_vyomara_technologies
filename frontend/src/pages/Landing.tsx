@@ -922,7 +922,7 @@ function Footer() {
           <ul className="mt-4 space-y-2.5 text-[15px] font-medium">
             {NAV.map((n) => (
               <li key={n.href}>
-                <a href={n.href} className="hover:underline">
+                <a href={n.href} className="tap-link inline-block hover:underline">
                   {n.label}
                 </a>
               </li>
@@ -932,12 +932,12 @@ function Footer() {
         <div>
           <p className="text-xs text-white/60">Workspace</p>
           <ul className="mt-4 space-y-2.5 text-[15px] font-medium">
-            <li><Link to="/app" className="hover:underline">Dashboard</Link></li>
-            <li><Link to="/app/sequence-lab" className="hover:underline">Sequence Lab</Link></li>
-            <li><Link to="/app/organ-explorer" className="hover:underline">Organ Explorer</Link></li>
-            <li><Link to="/app/simulation-lab" className="hover:underline">ODE Simulation</Link></li>
-            <li><Link to="/app/evaluation" className="hover:underline">Temporal Audit</Link></li>
-            <li><Link to="/app/references" className="hover:underline">References</Link></li>
+            <li><Link to="/app" className="tap-link inline-block hover:underline">Dashboard</Link></li>
+            <li><Link to="/app/sequence-lab" className="tap-link inline-block hover:underline">Sequence Lab</Link></li>
+            <li><Link to="/app/organ-explorer" className="tap-link inline-block hover:underline">Organ Explorer</Link></li>
+            <li><Link to="/app/simulation-lab" className="tap-link inline-block hover:underline">ODE Simulation</Link></li>
+            <li><Link to="/app/evaluation" className="tap-link inline-block hover:underline">Temporal Audit</Link></li>
+            <li><Link to="/app/references" className="tap-link inline-block hover:underline">References</Link></li>
           </ul>
         </div>
       </div>
@@ -950,7 +950,7 @@ function Footer() {
 
 export default function Landing() {
   return (
-    <div className="min-h-screen bg-white text-ink">
+    <div className="min-h-screen overflow-x-clip bg-white text-ink">
       <Navbar />
       <main>
         <Hero />

@@ -202,7 +202,7 @@ ${CONSERVED_VULNERABILITIES.map((v) => `- #${v.rank} ${v.siteLabel} (${v.residue
                         {t.pre_cutoff_gisaid_mutations.toLocaleString()}
                       </td>
                       <td className="font-mono text-xs text-ink-soft">{t.post_cutoff_omicron_hits}</td>
-                      <td className="max-w-[320px] text-xs text-ink-soft">{t.mechanism_rationale}</td>
+                      <td className="min-w-[16rem] max-w-[320px] text-xs text-ink-soft">{t.mechanism_rationale}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -229,7 +229,7 @@ ${CONSERVED_VULNERABILITIES.map((v) => `- #${v.rank} ${v.siteLabel} (${v.residue
                     <td className="font-semibold text-emerald-700">{(s.conservationPreCutoff * 100).toFixed(1)}%</td>
                     <td>{(s.meanEscapeProb * 100).toFixed(0)}%</td>
                     <td className="font-mono text-xs text-ink-soft">{s.esm2FitnessPenalty.toFixed(1)}</td>
-                    <td className="text-ink-soft">{s.recommendedRole}</td>
+                    <td className="min-w-[14rem] text-ink-soft">{s.recommendedRole}</td>
                   </tr>
                 ))}
               </tbody>
@@ -247,7 +247,7 @@ ${CONSERVED_VULNERABILITIES.map((v) => `- #${v.rank} ${v.siteLabel} (${v.residue
                 href={getBackendEvalReportUrl()}
                 target="_blank"
                 rel="noreferrer"
-                className="text-xs font-semibold text-brand-600 hover:underline"
+                className="tap-link inline-block text-xs font-semibold text-brand-600 hover:underline"
               >
                 Open in new tab
               </a>

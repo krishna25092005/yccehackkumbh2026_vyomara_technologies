@@ -43,7 +43,7 @@ function initialQuality(): Quality {
   return weak ? "lite" : "hd";
 }
 
-const chip = "rounded-full px-3 py-1.5 text-xs font-medium transition-colors";
+const chip = "shrink-0 whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-medium transition-colors";
 const on = `${chip} bg-ink-black text-white`;
 const off = `${chip} bg-white text-ink-soft hover:text-ink`;
 
@@ -154,7 +154,7 @@ export default function HumanTwinCanvas({ mode = "full", organ: fixedOrgan, bust
 
       {full && (
         <>
-          <div className="absolute inset-x-3 top-3 flex flex-wrap items-center gap-1.5">
+          <div className="no-scrollbar absolute inset-x-3 top-3 flex flex-nowrap items-center gap-1.5 overflow-x-auto sm:flex-wrap sm:overflow-visible">
             <button type="button" aria-pressed={!organ} className={organ ? off : on} onClick={showWholeBody}>
               Whole body
             </button>
@@ -193,15 +193,16 @@ export default function HumanTwinCanvas({ mode = "full", organ: fixedOrgan, bust
             <div
               role="toolbar"
               aria-label="3D view controls"
-              className="pointer-events-auto flex flex-wrap items-center justify-center gap-1 rounded-full bg-white p-1 shadow-soft"
+              className="pointer-events-auto flex max-w-full flex-nowrap items-center justify-center gap-1 rounded-full bg-white p-1 shadow-soft"
             >
               <button
                 type="button"
                 aria-pressed={spin}
                 onClick={() => setSpin((s) => !s)}
+                aria-label="Rotate"
                 className={`${spin ? on : off} inline-flex items-center gap-1.5`}
               >
-                <RotateCw className="h-3.5 w-3.5" /> Rotate
+                <RotateCw className="h-4 w-4" aria-hidden /> <span className="hidden min-[480px]:inline">Rotate</span>
               </button>
               <button type="button" aria-label="Zoom out" onClick={() => rig.current?.zoom(1.3)} className={off}>
                 <Minus className="h-3.5 w-3.5" />
@@ -215,9 +216,10 @@ export default function HumanTwinCanvas({ mode = "full", organ: fixedOrgan, bust
                   setSpin(false);
                   rig.current?.reset();
                 }}
+                aria-label="Reset view"
                 className={`${off} inline-flex items-center gap-1.5`}
               >
-                <RotateCcw className="h-3.5 w-3.5" /> Reset
+                <RotateCcw className="h-4 w-4" aria-hidden /> <span className="hidden min-[480px]:inline">Reset</span>
               </button>
               <button
                 type="button"
@@ -232,7 +234,7 @@ export default function HumanTwinCanvas({ mode = "full", organ: fixedOrgan, bust
                 HD
               </button>
             </div>
-            <p className="text-[10px] text-ink-soft">Models: {MODEL_CREDIT}</p>
+            <p className="text-[11px] text-ink-soft">Models: {MODEL_CREDIT}</p>
           </div>
         </>
       )}

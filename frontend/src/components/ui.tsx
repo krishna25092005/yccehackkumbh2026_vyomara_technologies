@@ -99,7 +99,7 @@ export function Card({ className, children, title, actions }: { className?: stri
     <section className={cn('min-w-0 rounded-3xl border border-black/[0.05] bg-white shadow-soft', className)}>
       {(title || actions) && (
         <header className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-4 pb-1 pt-4 sm:px-5 sm:pt-5">
-          <h2 className="min-w-0 whitespace-nowrap text-[15px] font-semibold tracking-tight text-ink">{title}</h2>
+          <h2 className="min-w-0 max-w-full shrink-0 break-words text-[15px] font-semibold tracking-tight text-ink">{title}</h2>
           {actions}
         </header>
       )}

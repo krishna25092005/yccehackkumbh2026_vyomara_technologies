@@ -75,7 +75,7 @@ function PanelTitle({ icon: Icon, children }: { icon: LucideIcon; children: Reac
 
 function ViewDetails({ to, children = 'View details' }: { to: string; children?: ReactNode }) {
   return (
-    <Link to={to} className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-brand-600 hover:underline">
+    <Link to={to} className="tap-link inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-brand-600 hover:underline">
       {children} <ArrowRight className="h-3.5 w-3.5" aria-hidden />
     </Link>
   );
@@ -267,7 +267,7 @@ export default function Dashboard() {
         subtitle={`Organism Pathogen Simulation · Temporal Cutoff ${cutoffDate} · Zero Post-Cutoff Leakage`}
         actions={
           <>
-            <form onSubmit={handleSearch} role="search" className="relative">
+            <form onSubmit={handleSearch} role="search" className="relative w-full sm:w-auto">
               <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-soft" aria-hidden />
               <input
                 type="search"
@@ -279,7 +279,7 @@ export default function Dashboard() {
                 }}
                 placeholder="Find an organ or mutation"
                 aria-label="Find an organ or mutation"
-                className="h-[42px] w-56 rounded-full bg-white pl-10 pr-4 text-sm text-ink shadow-soft placeholder:text-ink-soft focus:outline-none focus:ring-2 focus:ring-brand-500"
+                className="h-[42px] w-full rounded-full bg-white pl-10 sm:w-56 pr-4 text-sm text-ink shadow-soft placeholder:text-ink-soft focus:outline-none focus:ring-2 focus:ring-brand-500"
               />
               <datalist id="dashboard-search">
                 {ORGAN_PROFILES.map((o) => (
@@ -297,7 +297,7 @@ export default function Dashboard() {
                 setPathogenMode(e.target.value as typeof pathogenMode);
                 void syncBackendOde();
               }}
-              className="!h-[42px] !w-auto !rounded-full !bg-white !py-0 shadow-soft"
+              className="!h-[42px] !w-full !rounded-full !bg-white !py-0 shadow-soft sm:!w-auto"
             >
               <option value="viral">Viral · SARS-CoV-2 Spike</option>
               <option value="bacterial_amr">Bacterial · AMR (NDARO)</option>
@@ -327,7 +327,7 @@ export default function Dashboard() {
               aria-pressed={anatomyPreset === preset}
               onClick={() => applyAnatomyPreset(preset)}
               className={cn(
-                'whitespace-nowrap rounded-full px-5 py-2 text-sm font-medium transition',
+                'whitespace-nowrap rounded-full px-3.5 py-2 text-sm font-medium transition sm:px-5',
                 anatomyPreset === preset
                   ? 'bg-brand-600 text-white shadow-[0_8px_20px_-8px_rgba(52,91,214,0.6)]'
                   : 'text-ink-soft hover:bg-surface hover:text-ink',
@@ -359,8 +359,8 @@ export default function Dashboard() {
                 <div key={k.label} className="flex min-w-0 flex-col items-center rounded-2xl bg-surface-2 px-1 py-3 text-center">
                   <k.icon className="mb-1.5 h-5 w-5 text-brand-600" aria-hidden />
                   <dd className="text-xl font-semibold leading-none tracking-tight text-ink">{k.value}</dd>
-                  <span className="mt-1 text-[10px] leading-none text-ink-soft">{k.unit}</span>
-                  <dt className="mt-0.5 text-[10px] text-ink-soft">{k.label}</dt>
+                  <span className="mt-1 text-[11px] leading-none text-ink-soft">{k.unit}</span>
+                  <dt className="mt-0.5 text-[11px] text-ink-soft">{k.label}</dt>
                 </div>
               ))}
             </dl>
@@ -403,7 +403,7 @@ export default function Dashboard() {
                       m.id === selectedMutationId && 'ring-2 ring-brand-500 ring-offset-2',
                     )}
                   >
-                    <span className="flex items-center gap-1.5 text-[10px] font-medium text-white/70">
+                    <span className="flex items-center gap-1.5 text-[11px] font-medium text-white/70">
                       <span className={cn('h-1.5 w-1.5 rounded-full', TIER_DOT[m.tier])} />
                       {m.tier}
                     </span>
@@ -413,7 +413,7 @@ export default function Dashboard() {
                         {Math.round(m.escapeProbability * 100)}
                         <span className="text-xs text-white/60">%</span>
                       </span>
-                      <span className="text-[10px] text-white/60">escape</span>
+                      <span className="text-[11px] text-white/60">escape</span>
                     </span>
                     <span className="h-1 rounded-full bg-white/15" title={`Viability ${Math.round(m.viabilityScore * 100)}%`}>
                       <span className="block h-full rounded-full bg-brand-400" style={{ width: `${m.viabilityScore * 100}%` }} />
@@ -430,9 +430,9 @@ export default function Dashboard() {
           <Card className="flex-1" title={<PanelTitle icon={Target}>Conserved Targets</PanelTitle>} actions={<ViewDetails to="/app/evaluation" />}>
             <div className="flex gap-3">
               <div className="flex w-[34%] shrink-0 flex-col justify-between rounded-2xl bg-ink-black p-3 text-white">
-                <span className="text-[10px] font-medium text-white/60">Durable sites</span>
+                <span className="text-[11px] font-medium text-white/60">Durable sites</span>
                 <span className="text-4xl font-semibold leading-none">{backend.targets.length}</span>
-                <span className="text-[10px] leading-snug text-white/60">{backend.targetsLive ? 'Live from backend' : 'Built-in reference'}</span>
+                <span className="text-[11px] leading-snug text-white/60">{backend.targetsLive ? 'Live from backend' : 'Built-in reference'}</span>
               </div>
               <ul className="min-w-0 flex-1 space-y-2">
                 {backend.targets.slice(0, 3).map((t) => (
@@ -469,7 +469,7 @@ export default function Dashboard() {
           <HumanTwin
             label="3D human digital twin"
             callouts
-            className="h-[540px] min-[1380px]:h-auto min-[1380px]:min-h-[560px] min-[1380px]:flex-1"
+            className="h-[600px] sm:h-[540px] min-[1380px]:h-auto min-[1380px]:min-h-[560px] min-[1380px]:flex-1"
           />
           <div className="mt-4 rounded-2xl bg-surface-2 p-3">
             <LayerPanel columns={2} />
@@ -575,7 +575,7 @@ export default function Dashboard() {
                   <span className="text-2xl font-semibold leading-none tracking-tight text-ink">
                     {passed}/{checks.length}
                   </span>
-                  <span className="mt-0.5 text-[10px] text-ink-soft">Checks</span>
+                  <span className="mt-0.5 text-[11px] text-ink-soft">Checks</span>
                 </div>
               </div>
               <ul className="min-w-0 flex-1 space-y-2">
@@ -689,7 +689,7 @@ export default function Dashboard() {
         >
           <div className="flex flex-col justify-between rounded-2xl border border-brand-600/15 bg-gradient-to-br from-slate-900 to-brand-950 p-4 text-white">
             <div className="flex items-center justify-between gap-2">
-              <span className="rounded-full bg-white/15 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider">
+              <span className="rounded-full bg-white/15 px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider">
                 3Dmol &amp; PubChem Ready
               </span>
               {selectedMutation && (
@@ -705,13 +705,13 @@ export default function Dashboard() {
             <div className="mt-3 flex flex-wrap gap-2">
               <Link
                 to="/app/references"
-                className="rounded-full bg-white px-3 py-1.5 text-[11px] font-semibold text-ink transition hover:bg-brand-50"
+                className="rounded-full bg-white px-3 py-2.5 text-[11px] font-semibold text-ink transition hover:bg-brand-50 sm:py-1.5"
               >
                 Open References &amp; 3D
               </Link>
               <Link
                 to="/app/sequence-lab"
-                className="rounded-full bg-white/15 px-3 py-1.5 text-[11px] font-semibold text-white transition hover:bg-white/25"
+                className="rounded-full bg-white/15 px-3 py-2.5 text-[11px] font-semibold text-white transition hover:bg-white/25 sm:py-1.5"
               >
                 View Mutation 3D
               </Link>
@@ -732,7 +732,7 @@ export default function Dashboard() {
                   <span className="font-semibold text-ink">{m.mutationCode}</span>
                   <span
                     className={cn(
-                      'rounded-full px-2 py-0.5 text-[10px] font-semibold',
+                      'rounded-full px-2 py-0.5 text-[11px] font-semibold',
                       m.tier === 'THREAT'
                         ? 'bg-red-100 text-red-700'
                         : m.tier === 'UNCERTAIN'

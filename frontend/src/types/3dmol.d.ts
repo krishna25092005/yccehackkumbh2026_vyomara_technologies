@@ -11,6 +11,8 @@ declare module '3dmol' {
     setBackgroundColor(hex: string | number, alpha?: number): void;
     zoomTo(sel?: Record<string, unknown>): void;
     render(): void;
+    /** Re-read the container's size; call it when the container changes size. */
+    resize(): void;
     spin(axis?: string | boolean, speed?: number): void;
   }
   export const SurfaceType: {

@@ -143,7 +143,7 @@ export default function SequenceLab() {
                 <thead className="text-left text-xs uppercase text-slate-500">
                   <tr>
                     <th className="py-2">Mutation</th>
-                    <th>Sequence ID</th>
+                    <th className="hidden sm:table-cell">Sequence ID</th>
                     <th>Escape</th>
                     <th>Viability</th>
                     <th>Uncertainty</th>
@@ -160,7 +160,7 @@ export default function SequenceLab() {
                       }`}
                     >
                       <td className="py-2.5 font-mono text-xs font-semibold text-ink">{m.mutationCode}</td>
-                      <td className="text-xs text-ink-soft">{m.sequenceId}</td>
+                      <td className="hidden text-xs text-ink-soft sm:table-cell">{m.sequenceId}</td>
                       <td className="font-medium">{Math.round(m.escapeProbability * 100)}%</td>
                       <td>{Math.round(m.viabilityScore * 100)}%</td>
                       <td className="text-xs text-ink-soft">±{Math.round(m.uncertainty * 100)}%</td>
@@ -186,7 +186,7 @@ export default function SequenceLab() {
 
           {selected && (
             <Card title={`Explainability & 3D Protein Context: ${selected.mutationCode}`}>
-              <div className="grid gap-5 md:grid-cols-2">
+              <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
                 <div className="space-y-3">
                   <p className="text-xs text-ink-soft">{selected.provenance}</p>
                   {[
