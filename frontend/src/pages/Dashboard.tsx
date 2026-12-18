@@ -30,6 +30,8 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
+import { AccessibleChart } from '@/components/AccessibleChart';
+import { describeBarChart, describeLineChart } from '@/lib/chartSummary';
 import { Button, Card, PageHeader, Select } from '@/components/ui';
 import { HumanTwin } from '@/components/three/HumanTwin';
 import { LayerPanel } from '@/components/three/LayerPanel';
@@ -60,6 +62,15 @@ const ORGAN_COLORS: Record<OrganId, string> = {
   cns: '#dc2626',
   liver: '#d97706',
 };
+
+/** The five compartments, in the order a screen reader should hear them. */
+const ORGAN_LINES = [
+  { key: 'nasal', label: 'Nasal' },
+  { key: 'lung', label: 'Lung' },
+  { key: 'gut', label: 'Gut' },
+  { key: 'cns', label: 'CNS' },
+  { key: 'liver', label: 'Liver' },
+];
 
 const TIER_DOT = { THREAT: 'bg-red-500', UNCERTAIN: 'bg-amber-500', DECOY: 'bg-emerald-500' } as const;
 const TIER_PILL = {
@@ -209,6 +220,30 @@ export default function Dashboard() {
   const receptorGenes = [
     ...new Set(receptorData.flatMap((r) => Object.keys(r).filter((k) => k !== 'organ'))),
   ].sort();
+
+  // Spoken stand-ins for the two charts below, for anyone who cannot see them.
+  const odeDescription = useMemo(
+    () =>
+      describeLineChart(odeResult.series as unknown as Array<Record<string, number>>, ORGAN_LINES, {
+        xKey: 'hour',
+        xLabel: 'Hour',
+        xUnit: 'h',
+        caption: 'Pathogen load per organ over the simulated run',
+        lead: 'Line chart of pathogen load in the nasal cavity, lung, gut, CNS and liver.',
+      }),
+    [odeResult.series],
+  );
+  const receptorDescription = describeBarChart(
+    receptorData,
+    'organ',
+    receptorGenes.map((gene) => ({ key: gene, label: gene })),
+    {
+      caption: 'Host-receptor expression per organ, normalized to 100',
+      categoryLabel: 'Organ',
+      lead: 'Grouped bar chart of host-receptor expression per organ, from the Human Protein Atlas and GTEx, normalized to 100.',
+      digits: 0,
+    },
+  );
 
   // CNS card: three plain-language readings from real numbers.
   // Share of the five-organ total, as the backend defines it; offline it comes from the built-in baselines.
@@ -378,7 +413,7 @@ export default function Dashboard() {
                 </div>
               ))}
             </dl>
-            <div className="mt-3 h-[112px]" aria-label="Pathogen load over 240 hours in five organs" role="img">
+            <AccessibleChart summary={odeDescription.summary} className="mt-3 h-[112px]">
               <ResponsiveContainer>
                 <LineChart data={odeResult.series} margin={{ top: 6, right: 4, left: 4, bottom: 0 }}>
                   <XAxis dataKey="hour" hide />
@@ -398,7 +433,7 @@ export default function Dashboard() {
                   ))}
                 </LineChart>
               </ResponsiveContainer>
-            </div>
+            </AccessibleChart>
           </Card>
 
           <Card title={<PanelTitle icon={ShieldAlert}>Variant Escape Map</PanelTitle>} actions={<ViewDetails to="/app/sequence-lab">Sequence Lab</ViewDetails>}>
@@ -634,6 +669,7 @@ export default function Dashboard() {
               </span>
               <input
                 type="range"
+                aria-label="Receptor affinity, Kd multiplier"
                 min={0.3}
                 max={2.8}
                 step={0.05}
@@ -649,6 +685,7 @@ export default function Dashboard() {
               </span>
               <input
                 type="range"
+                aria-label="Neutralization pressure"
                 min={0}
                 max={2.5}
                 step={0.05}
@@ -658,9 +695,9 @@ export default function Dashboard() {
               />
             </label>
           </div>
-          <div className="h-64">
+          <AccessibleChart summary={odeDescription.summary} table={odeDescription.table} className="h-64">
             <ResponsiveContainer>
-              <LineChart data={odeResult.series}>
+              <LineChart accessibilityLayer data={odeResult.series}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
                 <XAxis dataKey="hour" tick={{ fontSize: 11 }} tickFormatter={(v) => `${v}h`} />
                 <YAxis tick={{ fontSize: 11 }} />
@@ -673,7 +710,7 @@ export default function Dashboard() {
                 <Line type="monotone" dataKey="liver" stroke="#d97706" strokeWidth={1.75} dot={false} name="Liver" isAnimationActive={false} />
               </LineChart>
             </ResponsiveContainer>
-          </div>
+          </AccessibleChart>
         </Card>
 
         <Card title={<PanelTitle icon={Layers}>Host-Receptor Expression</PanelTitle>}>
@@ -682,9 +719,9 @@ export default function Dashboard() {
               Expression is measured by the backend. Start it to see this chart.
             </p>
           ) : (
-            <div className="h-72">
+            <AccessibleChart summary={receptorDescription.summary} table={receptorDescription.table} className="h-72">
               <ResponsiveContainer>
-                <BarChart data={receptorData}>
+                <BarChart accessibilityLayer data={receptorData}>
                   <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
                   <XAxis dataKey="organ" tick={{ fontSize: 11 }} />
                   <YAxis domain={[0, 100]} tick={{ fontSize: 11 }} />
@@ -701,7 +738,7 @@ export default function Dashboard() {
                   ))}
                 </BarChart>
               </ResponsiveContainer>
-            </div>
+            </AccessibleChart>
           )}
           <p className="mt-2 text-[11px] text-ink-soft">Human Protein Atlas + GTEx, normalized to 100.</p>
         </Card>

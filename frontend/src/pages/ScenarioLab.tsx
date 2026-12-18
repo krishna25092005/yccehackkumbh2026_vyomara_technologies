@@ -10,6 +10,8 @@ import {
 } from 'recharts';
 import { toast } from 'sonner';
 
+import { AccessibleChart } from '@/components/AccessibleChart';
+import { describeLineChart } from '@/lib/chartSummary';
 import { Badge, Button, Card, PageHeader, Select, Spinner } from '@/components/ui';
 import {
   compareScenarios,
@@ -149,6 +151,26 @@ export default function ScenarioLab() {
       return row;
     });
   }, [result]);
+
+  const chartDescription = useMemo(
+    () =>
+      describeLineChart(
+        chartData,
+        (result?.scenarios ?? []).map((s, idx) => ({
+          key: `s${idx}`,
+          label: s.is_baseline ? `${s.label} (baseline)` : s.label,
+        })),
+        {
+          xKey: 'hour',
+          xLabel: 'Hour',
+          xUnit: 'h',
+          digits: 3,
+          caption: 'Total systemic burden per scenario over the simulated run',
+          lead: 'Line chart comparing total systemic pathogen burden across the selected scenarios.',
+        },
+      ),
+    [chartData, result],
+  );
 
   if (loadState === 'loading') {
     return (
@@ -295,9 +317,13 @@ export default function ScenarioLab() {
         <div className="mt-6 space-y-4">
           <Card title="Total systemic burden over time">
             <div className="px-2 pb-4 sm:px-4 sm:pb-5">
-              <div className="h-[280px] w-full">
+              <AccessibleChart
+                summary={chartDescription.summary}
+                table={chartDescription.table}
+                className="h-[280px] w-full"
+              >
                 <ResponsiveContainer width="100%" height="100%">
-                  <LineChart data={chartData} margin={{ top: 8, right: 12, bottom: 4, left: -12 }}>
+                  <LineChart accessibilityLayer data={chartData} margin={{ top: 8, right: 12, bottom: 4, left: -12 }}>
                     <XAxis
                       dataKey="hour"
                       tick={{ fontSize: 11 }}
@@ -325,7 +351,7 @@ export default function ScenarioLab() {
                     ))}
                   </LineChart>
                 </ResponsiveContainer>
-              </div>
+              </AccessibleChart>
               <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1.5 px-2">
                 {result.scenarios.map((s, idx) => (
                   <span key={s.label + idx} className="flex items-center gap-1.5 text-[11px] text-ink-soft">

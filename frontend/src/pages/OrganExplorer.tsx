@@ -1,5 +1,7 @@
 import { useMemo } from 'react';
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { AccessibleChart } from '@/components/AccessibleChart';
+import { describeBarChart } from '@/lib/chartSummary';
 import { Card, PageHeader } from '@/components/ui';
 import { HumanTwin } from '@/components/three/HumanTwin';
 import { LayerPanel } from '@/components/three/LayerPanel';
@@ -66,6 +68,18 @@ export default function OrganExplorer() {
     organ: o.name.split(' ')[0],
     ...(o.expression ?? {}),
   }));
+
+  const chartDescription = describeBarChart(
+    chartData,
+    'organ',
+    receptorGenes.map((gene) => ({ key: gene, label: gene })),
+    {
+      caption: 'Receptor expression per organ, normalized to 100',
+      categoryLabel: 'Organ',
+      lead: 'Grouped bar chart of receptor expression across the five compartments, from Human Protein Atlas consensus and GTEx v8, normalized to 100.',
+      digits: 0,
+    },
+  );
 
   return (
     <>
@@ -163,9 +177,9 @@ export default function OrganExplorer() {
                 Start the backend to see it.
               </p>
             ) : (
-              <div className="h-64">
+              <AccessibleChart summary={chartDescription.summary} table={chartDescription.table} className="h-64">
                 <ResponsiveContainer>
-                  <BarChart data={chartData}>
+                  <BarChart accessibilityLayer data={chartData}>
                     <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
                     <XAxis dataKey="organ" tick={{ fontSize: 11 }} />
                     <YAxis domain={[0, 100]} tick={{ fontSize: 11 }} />
@@ -182,7 +196,7 @@ export default function OrganExplorer() {
                     ))}
                   </BarChart>
                 </ResponsiveContainer>
-              </div>
+              </AccessibleChart>
             )}
           </Card>
 

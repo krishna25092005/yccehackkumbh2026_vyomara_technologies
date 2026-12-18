@@ -2,6 +2,8 @@ import { useMemo } from 'react';
 import { RotateCcw } from 'lucide-react';
 import { CartesianGrid, Legend, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { SimulationHistoryCard } from '@/components/BackendPanels';
+import { AccessibleChart } from '@/components/AccessibleChart';
+import { describeLineChart } from '@/lib/chartSummary';
 import { Button, Card, PageHeader } from '@/components/ui';
 import { WhatIfPanel } from '@/components/WhatIfPanel';
 import { type SavedSimulationRun } from '@/lib/api';
@@ -56,6 +58,28 @@ export default function SimulationLab() {
   );
   const liveResult = backendOde ?? localLiveResult;
 
+  const chartDescription = useMemo(
+    () =>
+      describeLineChart(
+        liveResult.series as unknown as Array<Record<string, number>>,
+        [
+          { key: 'nasal', label: 'Nasal' },
+          { key: 'lung', label: 'Lung' },
+          { key: 'gut', label: 'Gut' },
+          { key: 'cns', label: 'CNS' },
+          { key: 'liver', label: 'Liver' },
+        ],
+        {
+          xKey: 'hour',
+          xLabel: 'Hour',
+          xUnit: 'h',
+          caption: 'Pathogen load per compartment over the simulated run',
+          lead: 'Line chart of pathogen load in the five compartments under the current what-if settings.',
+        },
+      ),
+    [liveResult.series],
+  );
+
   function reset() {
     setOdeParam('affinityMult', 1.0);
     setOdeParam('neutralization', 1.0);
@@ -99,6 +123,7 @@ export default function SimulationLab() {
               </span>
               <input
                 type="range"
+                aria-label={c.label}
                 min={c.min}
                 max={c.max}
                 step={c.step}
@@ -130,9 +155,9 @@ export default function SimulationLab() {
               </div>
             }
           >
-            <div className="h-80">
+            <AccessibleChart summary={chartDescription.summary} table={chartDescription.table} className="h-80">
               <ResponsiveContainer>
-                <LineChart data={liveResult.series}>
+                <LineChart accessibilityLayer data={liveResult.series}>
                   <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
                   <XAxis dataKey="hour" tick={{ fontSize: 11 }} tickFormatter={(v) => `${v}h`} />
                   <YAxis tick={{ fontSize: 11 }} />
@@ -146,7 +171,7 @@ export default function SimulationLab() {
                   <Line type="monotone" dataKey="liver" stroke="#d97706" strokeWidth={selectedOrgan === 'liver' ? 3 : 1.75} dot={false} name="Liver" isAnimationActive={false} />
                 </LineChart>
               </ResponsiveContainer>
-            </div>
+            </AccessibleChart>
           </Card>
 
           <Card title="Quantitative Comparison vs Wild-Type Baseline">

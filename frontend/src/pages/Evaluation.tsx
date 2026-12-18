@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Download, Printer } from 'lucide-react';
 import { Bar, BarChart, CartesianGrid, Legend, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { AccessibleChart } from '@/components/AccessibleChart';
+import { describeBarChart } from '@/lib/chartSummary';
 import { Button, Card, PageHeader } from '@/components/ui';
 import { AuditTrailCard, DatasetProvenanceCard } from '@/components/BackendPanels';
 import {
@@ -59,6 +61,22 @@ export default function Evaluation() {
     : null;
 
   const chartData = liveChartData;
+
+  const chartDescription = describeBarChart(
+    chartData ?? [],
+    'name',
+    [
+      { key: 'AUROC', label: 'AUROC' },
+      { key: 'PR-AUC', label: 'PR-AUC' },
+      { key: 'Recall@Top15%', label: 'Recall at top 15 percent' },
+    ],
+    {
+      caption: 'Holdout scores against the random baseline',
+      categoryLabel: 'Benchmark',
+      lead: "Grouped bar chart comparing the trained model's holdout scores with the random baseline, which is marked at 0.5.",
+      digits: 3,
+    },
+  );
 
   function downloadEvalReport() {
     if (backendOnline) {
@@ -152,9 +170,9 @@ ${
               run. Start the backend to see them.
             </p>
           ) : (
-          <div className="h-64">
+          <AccessibleChart summary={chartDescription.summary} table={chartDescription.table} className="h-64">
             <ResponsiveContainer>
-              <BarChart data={chartData}>
+              <BarChart accessibilityLayer data={chartData}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
                 <XAxis dataKey="name" tick={{ fontSize: 11 }} />
                 <YAxis domain={[0, 1]} tick={{ fontSize: 11 }} />
@@ -166,7 +184,7 @@ ${
                 <Bar dataKey="Recall@Top15%" fill="#059669" radius={[4, 4, 0, 0]} isAnimationActive={false} />
               </BarChart>
             </ResponsiveContainer>
-          </div>
+          </AccessibleChart>
           )}
         </Card>
 

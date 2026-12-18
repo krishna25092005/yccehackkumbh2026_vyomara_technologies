@@ -150,6 +150,14 @@ export function OpasLayout() {
 
   return (
     <div className="flex min-h-screen overflow-x-clip bg-surface">
+      {/* First stop for a keyboard user, so the whole sidebar is not in the way of the page. */}
+      <a
+        href="#opas-main"
+        className="no-print sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-full focus:bg-ink-black focus:px-4 focus:py-2.5 focus:text-sm focus:font-semibold focus:text-white focus:shadow-soft focus:outline-none focus:ring-2 focus:ring-brand-500 focus:ring-offset-2"
+      >
+        Skip to main content
+      </a>
+
       {/* Desktop white floating rounded sidebar (Swasth ClinicLayout) */}
       <aside
         className={cn(
@@ -286,7 +294,11 @@ export function OpasLayout() {
           </nav>
         </header>
 
-        <main className={cn('mx-auto w-full min-w-0 px-3 pb-24 pt-2 min-[380px]:px-4 sm:px-6 sm:pb-20 lg:pl-3', wide ? 'max-w-[1600px]' : 'max-w-6xl')}>
+        <main
+          id="opas-main"
+          tabIndex={-1}
+          className={cn('mx-auto w-full min-w-0 px-3 pb-24 pt-2 outline-none min-[380px]:px-4 sm:px-6 sm:pb-20 lg:pl-3', wide ? 'max-w-[1600px]' : 'max-w-6xl')}
+        >
           <Suspense fallback={<PageSkeleton />}>
             <Outlet />
           </Suspense>

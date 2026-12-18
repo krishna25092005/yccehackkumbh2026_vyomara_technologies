@@ -1,4 +1,4 @@
-import { forwardRef, useEffect, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react';
+import { forwardRef, useEffect, useRef, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react';
 import { createPortal } from 'react-dom';
 import { AlertCircle, Loader2, RotateCw, X } from 'lucide-react';
 import { cn } from '@/lib/cn';
@@ -339,27 +339,79 @@ export function Avatar({ name, src, size = 'md' }: { name?: string | null; src?:
 
 // ---------------- Modal ----------------
 export function Modal({ open, onClose, title, children, footer, size = 'md' }: { open: boolean; onClose: () => void; title: string; children: ReactNode; footer?: ReactNode; size?: 'md' | 'lg' | 'xl' }) {
+  const panelRef = useRef<HTMLDivElement>(null);
+  // Held in a ref so an inline onClose from the caller cannot re-run the effect
+  // below on every render, which would keep yanking focus out of the dialog.
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+
   useEffect(() => {
     if (!open) return;
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    const opener = document.activeElement as HTMLElement | null;
+
+    const focusable = () =>
+      Array.from(
+        panelRef.current?.querySelectorAll<HTMLElement>(
+          'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        ) ?? [],
+      ).filter((el) => el.offsetParent !== null);
+
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        closeRef.current();
+        return;
+      }
+      if (e.key !== 'Tab') return;
+      // Tab must cycle inside the dialog: behind it the page is inert to the eye
+      // but not to the keyboard.
+      const items = focusable();
+      if (items.length === 0) {
+        e.preventDefault();
+        panelRef.current?.focus();
+        return;
+      }
+      const first = items[0];
+      const last = items[items.length - 1];
+      const active = document.activeElement;
+      const inside = panelRef.current?.contains(active) ?? false;
+      if (e.shiftKey && (active === first || !inside)) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && (active === last || !inside)) {
+        e.preventDefault();
+        first.focus();
+      }
+    };
+
     document.addEventListener('keydown', onKey);
     document.body.style.overflow = 'hidden';
+    // The panel itself takes focus first, so the title is read before any control.
+    const focusTimer = window.setTimeout(() => panelRef.current?.focus(), 0);
+
     return () => {
+      window.clearTimeout(focusTimer);
       document.removeEventListener('keydown', onKey);
       document.body.style.overflow = '';
+      opener?.focus?.();
     };
-  }, [open, onClose]);
+  }, [open]);
   if (!open) return null;
   // Rendered into <body>: a parent with backdrop-filter / transform (e.g. the sticky blurred header) would
   // otherwise become the containing block of this fixed overlay and push the dialog off-centre.
   return createPortal(
+    // Clicking the backdrop is a pointer shortcut. Escape and the Close button
+    // already close the dialog, so these handlers need no key equivalent.
+    // eslint-disable-next-line jsx-a11y/no-static-element-interactions
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-brand-950/50 p-0 backdrop-blur-sm sm:items-center sm:p-4" onMouseDown={onClose}>
+      {/* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions */}
       <div
+        ref={panelRef}
         role="dialog"
         aria-modal="true"
         aria-label={title}
+        tabIndex={-1}
         onMouseDown={(e) => e.stopPropagation()}
-        className={cn('flex max-h-[92svh] w-full flex-col rounded-t-3xl bg-white shadow-2xl sm:rounded-3xl', size === 'xl' ? 'sm:max-w-4xl' : size === 'lg' ? 'sm:max-w-2xl' : 'sm:max-w-lg')}
+        className={cn('flex max-h-[92svh] w-full flex-col rounded-t-3xl bg-white shadow-2xl outline-none sm:rounded-3xl', size === 'xl' ? 'sm:max-w-4xl' : size === 'lg' ? 'sm:max-w-2xl' : 'sm:max-w-lg')}
       >
         <div className="flex items-center justify-between gap-3 px-5 pb-2 pt-5 sm:px-6">
           <h3 className="min-w-0 text-lg font-semibold tracking-tight text-ink">{title}</h3>

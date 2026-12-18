@@ -267,6 +267,14 @@ function Navbar() {
     return () => window.removeEventListener('scroll', onScroll);
   }, []);
 
+  // Escape closes the mobile menu, so it is not only dismissable by tapping the backdrop.
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [open]);
+
   return (
     <motion.header
       initial={reduce ? false : { y: -110 }}
@@ -325,7 +333,11 @@ function Navbar() {
       </div>
 
       {open && (
+        // Tapping the backdrop is a pointer shortcut; Escape and the Close button
+        // below cover the keyboard, so these handlers need no key equivalent.
+        // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions
         <div className="fixed inset-0 z-50 bg-brand-950/50 backdrop-blur-sm lg:hidden" onClick={() => setOpen(false)}>
+          {/* eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions */}
           <div className="m-3 rounded-4xl bg-white p-5 shadow-2xl" onClick={(e) => e.stopPropagation()}>
             <div className="mb-4 flex items-center justify-between">
               <Logo />
