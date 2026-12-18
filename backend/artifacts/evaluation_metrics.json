@@ -1,0 +1,169 @@
+{
+  "generated_at_utc": "2026-12-18T06:16:02.918789+00:00",
+  "temporal_cutoff_date": "2021-10-31",
+  "esm2_model": "facebook/esm2_t6_8M_UR50D",
+  "feature_count": 40,
+  "leakage_audits": {
+    "voc_temporal_holdout": {
+      "passed": true,
+      "train_count": 16980,
+      "holdout_count": 3892,
+      "overlap_count": 0,
+      "forbidden_features_found": [],
+      "train_keys_sha256": "2c448ea07a5fb96bb2d6d5718b7577086d150c81d768647b36dff4f213847d90",
+      "holdout_keys_sha256": "286acb0d780ea9a24ee4033e4698c1e223150cac71acea5194176214fa6d83ac",
+      "checks": [
+        {
+          "check": "disjoint_mutation_keys",
+          "passed": true,
+          "detail": "Overlap count = 0"
+        },
+        {
+          "check": "no_post_cutoff_features_in_X",
+          "passed": true,
+          "detail": "Forbidden columns in training features: []"
+        },
+        {
+          "check": "strict_chronological_boundary",
+          "passed": true,
+          "detail": "cutoff=2021-10, max_train_ym=2021-10, min_holdout_ym=2021-11"
+        },
+        {
+          "check": "non_empty_splits",
+          "passed": true,
+          "detail": "train=16980, holdout=3892"
+        }
+      ]
+    },
+    "dms_unseen_sites_holdout": {
+      "passed": true,
+      "train_count": 1506,
+      "holdout_count": 447,
+      "overlap_count": 0
+    }
+  },
+  "benchmarks": {
+    "temporal_future_voc_holdout": {
+      "n_samples": 3892,
+      "n_positives": 87,
+      "n_negatives": 3805,
+      "auroc": 0.8329,
+      "auprc": 0.3821,
+      "recall_at_0_5": 0.5862,
+      "precision_at_0_5": 0.1076,
+      "f1_at_0_5": 0.1818,
+      "recall_at_top_15pct": 0.6667,
+      "precision_at_top_15pct": 0.0993,
+      "random_baseline": {
+        "auroc_mean": 0.4998,
+        "auroc_std": 0.0304,
+        "auprc_baseline": 0.0224,
+        "recall_at_top_k_mean": 0.1489
+      },
+      "auroc_gain_over_random": 0.3331,
+      "recall_gain_over_random": 0.5178
+    },
+    "post_cutoff_dms_escape_holdout": {
+      "n_samples": 447,
+      "n_positives": 140,
+      "n_negatives": 307,
+      "auroc": 0.8062,
+      "auprc": 0.674,
+      "recall_at_0_5": 0.7929,
+      "precision_at_0_5": 0.5163,
+      "f1_at_0_5": 0.6254,
+      "recall_at_top_15pct": 0.4786,
+      "precision_at_top_15pct": 0.7556,
+      "random_baseline": {
+        "auroc_mean": 0.4981,
+        "auroc_std": 0.0298,
+        "auprc_baseline": 0.3132,
+        "recall_at_top_k_mean": 0.1987
+      },
+      "auroc_gain_over_random": 0.3081,
+      "recall_gain_over_random": 0.2799
+    },
+    "starr2020_biophysical_holdout": {
+      "n_sites_holdout": 773,
+      "viability_pearson_r": 0.6933,
+      "viability_spearman_rho": 0.6868,
+      "viable_vs_lethal_auroc": 0.8414,
+      "ace2_bind_pearson_r": 0.5366,
+      "ace2_bind_spearman_rho": 0.5206
+    },
+    "bacterial_ndaro_amr_holdout": {
+      "train_samples": 371,
+      "holdout_samples": 87,
+      "protein_group_holdout_metrics": {
+        "n_samples": 87,
+        "n_positives": 31,
+        "n_negatives": 56,
+        "auroc": 0.7143,
+        "auprc": 0.5478,
+        "recall_at_0_5": 0.3226,
+        "precision_at_0_5": 0.5,
+        "f1_at_0_5": 0.3922,
+        "recall_at_top_15pct": 0.3871,
+        "precision_at_top_15pct": 0.5455,
+        "random_baseline": {
+          "auroc_mean": 0.496,
+          "auroc_std": 0.0671,
+          "auprc_baseline": 0.3563,
+          "recall_at_top_k_mean": 0.2494
+        },
+        "auroc_gain_over_random": 0.2183,
+        "recall_gain_over_random": 0.1377
+      }
+    }
+  },
+  "top_feature_importances": [
+    {
+      "feature": "is_s2",
+      "importance": 0.3857
+    },
+    {
+      "feature": "site_norm",
+      "importance": 0.143
+    },
+    {
+      "feature": "is_furin",
+      "importance": 0.0679
+    },
+    {
+      "feature": "is_ntd",
+      "importance": 0.0517
+    },
+    {
+      "feature": "esm2_pca_0",
+      "importance": 0.0279
+    },
+    {
+      "feature": "ab_footprint_count",
+      "importance": 0.0238
+    },
+    {
+      "feature": "blsm62_diff",
+      "importance": 0.0227
+    },
+    {
+      "feature": "is_rbd",
+      "importance": 0.021
+    },
+    {
+      "feature": "ab_footprint_fraction",
+      "importance": 0.0184
+    },
+    {
+      "feature": "accessibility_wcn",
+      "importance": 0.0166
+    },
+    {
+      "feature": "fitness_eve",
+      "importance": 0.0135
+    },
+    {
+      "feature": "ace2_dist_clamped",
+      "importance": 0.0123
+    }
+  ]
+}
