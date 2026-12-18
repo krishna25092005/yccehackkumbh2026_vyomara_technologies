@@ -1,0 +1,73 @@
+@import '@fontsource/sora/300.css';
+@import '@fontsource/sora/400.css';
+@import '@fontsource/sora/500.css';
+@import '@fontsource/sora/600.css';
+@import '@fontsource/sora/700.css';
+@import '@fontsource/jura/500.css';
+@import '@fontsource/jura/700.css';
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    -webkit-tap-highlight-color: transparent;
+    scroll-behavior: smooth;
+  }
+  body {
+    @apply min-h-screen bg-surface font-sans text-ink antialiased;
+    letter-spacing: -0.005em;
+    overflow-x: clip;
+  }
+  p,
+  dd,
+  li {
+    overflow-wrap: anywhere;
+  }
+  td,
+  td p,
+  td li {
+    overflow-wrap: break-word;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+  h1,
+  h2,
+  h3 {
+    letter-spacing: -0.02em;
+  }
+  ::selection {
+    @apply bg-brand-600 text-white;
+  }
+}
+
+@layer components {
+  .eyebrow {
+    @apply inline-flex items-center gap-2 rounded-full bg-white px-3 py-1 text-xs font-medium text-ink shadow-soft;
+  }
+  .eyebrow::before,
+  .eyebrow::after {
+    content: '';
+    @apply h-1 w-1 rounded-full bg-current;
+  }
+  .eyebrow-dark {
+    @apply bg-white/10 text-white shadow-none ring-1 ring-white/20;
+  }
+}
+
+@layer utilities {
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+  .no-scrollbar {
+    scrollbar-width: none;
+  }
+}
