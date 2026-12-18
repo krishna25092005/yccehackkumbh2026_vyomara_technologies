@@ -149,20 +149,6 @@ export function Compound3DmolViewer({
           className={heightClass}
           style={{ position: 'relative', width: '100%' }}
         />
-
-        <div className="pointer-events-none absolute left-3.5 top-3.5 flex flex-wrap gap-1.5">
-          <span className="rounded-full bg-white/15 px-3 py-1 text-[11px] font-semibold text-white backdrop-blur-md">
-            Compound ID {compound.compound_id}
-          </span>
-          <span className="rounded-full bg-emerald-500/25 px-3 py-1 text-[11px] font-semibold text-emerald-200 backdrop-blur-md">
-            3D Conformer (SDF)
-          </span>
-        </div>
-
-        <div className="pointer-events-none absolute bottom-3 left-3.5 right-3.5 flex items-center justify-between text-[11px] text-slate-300/80">
-          <span>Drag to rotate · Scroll to zoom</span>
-          {compound.heavy_atoms != null && <span>{compound.heavy_atoms} heavy atoms</span>}
-        </div>
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-2">

@@ -150,3 +150,27 @@ class ChatReactionRequest(BaseModel):
 
     reaction: Literal["verify", "flag", "insight", "ack"]
     actor_id: str | None = Field(default=None, max_length=128)
+
+
+class NewPathogenRequest(BaseModel):
+    """Characteristics of a newly identified pathogen, as the researcher has them.
+
+    Every field is optional: researchers rarely have a complete picture of
+    something they have just encountered. The matcher scores only what is
+    supplied and reports how much of the trait space that covered.
+    """
+
+    name: str | None = Field(default=None, max_length=120, description="Working name or isolate label.")
+    family: str | None = Field(default=None, max_length=80)
+    genome_type: str | None = Field(default=None, max_length=20, description="e.g. ssRNA+, ssRNA-, dsDNA")
+    envelope: str | None = Field(default=None, max_length=20, description="enveloped or non-enveloped")
+    genome_length_kb: float | None = Field(default=None, gt=0, le=10000)
+    primary_receptor: str | None = Field(default=None, max_length=30, description="Host entry receptor gene symbol.")
+    replication_site: str | None = Field(default=None, max_length=20)
+    entry_route: str | None = Field(default=None, max_length=30)
+    transmission_mode: str | None = Field(default=None, max_length=30)
+    host_reservoir: str | None = Field(default=None, max_length=30)
+    r0: float | None = Field(default=None, ge=0, le=50, description="Basic reproduction number.")
+    incubation_days: float | None = Field(default=None, gt=0, le=3650)
+    case_fatality_pct: float | None = Field(default=None, ge=0, le=100)
+    top_n: int = Field(default=5, ge=1, le=20)

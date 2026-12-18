@@ -666,3 +666,96 @@ export async function fetchBackendWhatIf(
     60000,
   );
 }
+
+// ---------------------------------------------------------------------------
+// New pathogen identification and similarity-based organ prediction
+// ---------------------------------------------------------------------------
+
+/** What a researcher can tell us about a pathogen they have just encountered. */
+export interface NewPathogenInput {
+  name?: string;
+  family?: string;
+  genome_type?: string;
+  envelope?: string;
+  genome_length_kb?: number;
+  primary_receptor?: string;
+  replication_site?: string;
+  entry_route?: string;
+  transmission_mode?: string;
+  host_reservoir?: string;
+  r0?: number;
+  incubation_days?: number;
+  case_fatality_pct?: number;
+}
+
+export interface TraitComparison {
+  trait: string;
+  observed: string | number;
+  reference: string | number | null;
+  agreement: number;
+}
+
+export interface PathogenMatch {
+  id: string;
+  name: string;
+  family: string | null;
+  similarity: number;
+  trait_coverage: number;
+  confidence: number;
+  matching_traits: TraitComparison[];
+  differing_traits: TraitComparison[];
+  source: string | null;
+}
+
+export interface PredictedOrgan {
+  organ: string;
+  label: string;
+  predicted_tropism: number;
+  agreement_across_matches: number;
+  severity: string;
+  simulatable: boolean;
+  damage_mechanisms: Array<{ pathogen: string; mechanism: string }>;
+}
+
+export interface PathogenIdentifyResponse {
+  status: 'ok' | 'no_confident_match' | 'insufficient_input';
+  message: string;
+  query_name: string | null;
+  traits_supplied: string[];
+  trait_coverage: number;
+  matches: PathogenMatch[];
+  organ_prediction: PredictedOrgan[];
+  prediction_basis?: Array<{ id: string; name: string; confidence: number }>;
+  disclaimer: string;
+}
+
+export interface PathogenReferenceResponse {
+  count: number;
+  pathogens: Array<Record<string, unknown>>;
+  trait_vocabulary: Record<string, string[]>;
+  trait_weights: Record<string, number>;
+  organ_vocabulary: Record<string, string>;
+  simulatable_organs: string[];
+  provenance: string;
+}
+
+/** The documented catalogue, plus the vocabularies the input form is built from. */
+export async function fetchPathogenReference(): Promise<PathogenReferenceResponse> {
+  return requestJson<PathogenReferenceResponse>('/pathogens/reference', undefined, 25000);
+}
+
+/** Match a described pathogen and predict the organs it may target. */
+export async function identifyNewPathogen(
+  input: NewPathogenInput,
+  topN = 5,
+): Promise<PathogenIdentifyResponse> {
+  return requestJson<PathogenIdentifyResponse>(
+    '/pathogens/identify',
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...input, top_n: topN }),
+    },
+    40000,
+  );
+}

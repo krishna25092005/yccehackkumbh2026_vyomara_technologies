@@ -30,7 +30,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { Badge, Button, Card, PageHeader, Select } from '@/components/ui';
+import { Button, Card, PageHeader, Select } from '@/components/ui';
 import { HumanTwin } from '@/components/three/HumanTwin';
 import { LayerPanel } from '@/components/three/LayerPanel';
 import { Protein3DmolViewer } from '@/components/Protein3DmolViewer';
@@ -61,7 +61,12 @@ const ORGAN_COLORS: Record<OrganId, string> = {
   liver: '#d97706',
 };
 
-const TIER_DOT = { THREAT: 'bg-red-500', UNCERTAIN: 'bg-amber-400', DECOY: 'bg-emerald-400' } as const;
+const TIER_DOT = { THREAT: 'bg-red-500', UNCERTAIN: 'bg-amber-500', DECOY: 'bg-emerald-500' } as const;
+const TIER_PILL = {
+  THREAT: 'bg-red-50 text-red-700',
+  UNCERTAIN: 'bg-amber-50 text-amber-800',
+  DECOY: 'bg-emerald-50 text-emerald-700',
+} as const;
 
 /** Panel title with its icon, in the style of the reference dashboard. */
 function PanelTitle({ icon: Icon, children }: { icon: LucideIcon; children: ReactNode }) {
@@ -117,6 +122,8 @@ function HelixGlyph() {
   );
 }
 
+const RECEPTOR_COLORS = ['#345bd6', '#0b0b0c', '#60a5fa', '#059669', '#b45309', '#7c3aed'];
+
 export default function Dashboard() {
   const [query, setQuery] = useState('');
   const [searchMiss, setSearchMiss] = useState(false);
@@ -148,7 +155,6 @@ export default function Dashboard() {
   const threatCount = mutations.filter((m) => m.tier === 'THREAT').length;
   const decoyCount = mutations.filter((m) => m.tier === 'DECOY').length;
   const activeOrgan = ORGAN_PROFILES.find((o) => o.id === selectedOrgan) ?? ORGAN_PROFILES[1];
-  const cns = ORGAN_PROFILES.find((o) => o.id === 'cns') ?? ORGAN_PROFILES[3];
 
   const localOde = useMemo(
     () =>
@@ -189,24 +195,35 @@ export default function Dashboard() {
 
   const topVariants = useMemo(() => [...mutations].sort((a, b) => b.compositeRisk - a.compositeRisk).slice(0, 3), [mutations]);
 
-  const receptorData = ORGAN_PROFILES.map((o) => ({
-    organ: o.name.split(' ')[0],
-    ACE2: o.receptors.ACE2,
-    TMPRSS2: o.receptors.TMPRSS2,
-    NRP1: o.receptors.NRP1,
-  }));
+  // Receptor expression is measured by the backend from HPA and GTEx; there
+  // is no bundled stand-in, so offline this chart is simply empty.
+  const receptorData = ORGAN_PROFILES.flatMap((o) => {
+    const live = backend.tropism[o.id];
+    if (!live) return [];
+    const row: Record<string, string | number> = { organ: o.name.split(' ')[0] };
+    for (const r of live.receptors) row[r.gene] = Math.round(r.value * 100);
+    return [row];
+  });
+
+  // However many receptors the backend reports for this pathogen profile.
+  const receptorGenes = [
+    ...new Set(receptorData.flatMap((r) => Object.keys(r).filter((k) => k !== 'organ'))),
+  ].sort();
 
   // CNS card: three plain-language readings from real numbers.
   // Share of the five-organ total, as the backend defines it; offline it comes from the built-in baselines.
-  const baselineTotal = ORGAN_PROFILES.reduce((sum, o) => sum + o.baselineTropism, 0);
-  const cnsShare = backend.tropism.cns?.share ?? (100 * cns.baselineTropism) / baselineTotal;
+  const cnsShare = backend.tropism.cns?.share ?? null;
   const cnsDominant = backend.tropism.cns?.receptors[0];
   const cnsStatus = [
-    { label: 'Entry share', value: `${cnsShare.toFixed(1)}%`, ...level(cnsShare / 100, 0.15, 0.3) },
     {
-      label: cnsDominant ? `${cnsDominant.gene} receptor` : 'NRP1 receptor',
-      value: cnsDominant ? `${Math.round(cnsDominant.value * 100)}%` : `${cns.receptors.NRP1}%`,
-      ...level(cnsDominant ? cnsDominant.value : cns.receptors.NRP1 / 100, 0.35, 0.65),
+      label: 'Entry share',
+      value: cnsShare === null ? '-' : `${cnsShare.toFixed(1)}%`,
+      ...level((cnsShare ?? 0) / 100, 0.15, 0.3),
+    },
+    {
+      label: cnsDominant ? `${cnsDominant.gene} receptor` : 'Dominant receptor',
+      value: cnsDominant ? `${Math.round(cnsDominant.value * 100)}%` : '-',
+      ...level(cnsDominant ? cnsDominant.value : 0, 0.35, 0.65),
     },
     { label: 'Peak load', value: peaks.cns.toFixed(2), ...level(peaks.cns / maxPeak, 0.25, 0.6) },
   ];
@@ -347,10 +364,7 @@ export default function Dashboard() {
       <div className="grid gap-4 lg:grid-cols-2 min-[1380px]:grid-cols-[minmax(0,1fr)_minmax(0,1.75fr)_minmax(0,1fr)]">
         {/* LEFT */}
         <div className="flex flex-col gap-4">
-          <Card
-            title={<PanelTitle icon={Activity}>Live Pathogen Kinetics</PanelTitle>}
-            actions={<Badge tone={backendOnline ? 'green' : 'amber'}>{backendOnline ? 'Live · FastAPI' : 'Local engine'}</Badge>}
-          >
+          <Card title={<PanelTitle icon={Activity}>Live Pathogen Kinetics</PanelTitle>}>
             <p className="mb-3 text-xs text-ink-soft">
               {activeOrgan.name} · {selectedMutation ? selectedMutation.mutationCode : 'no variant selected'}
             </p>
@@ -399,8 +413,8 @@ export default function Dashboard() {
                     aria-pressed={m.id === selectedMutationId}
                     onClick={() => setSelectedMutationId(m.id)}
                     className={cn(
-                      'flex aspect-[4/5] min-w-0 flex-col justify-between rounded-2xl bg-ink-black p-3 text-left text-white transition hover:bg-ink',
-                      m.id === selectedMutationId && 'ring-2 ring-brand-500 ring-offset-2',
+                      'flex aspect-[4/5] min-w-0 flex-col justify-between rounded-2xl border border-black/[0.06] bg-surface-2 p-3 text-left text-ink transition hover:bg-surface',
+                      m.id === selectedMutationId && 'border-brand-500/40 bg-brand-50/70 ring-2 ring-brand-500/30',
                     )}
                   >
                     <span className="flex items-center gap-1.5 text-[11px] font-medium text-white/70">
@@ -408,23 +422,20 @@ export default function Dashboard() {
                       {m.tier}
                     </span>
                     <span className="min-w-0">
-                      <span className="line-clamp-2 block break-words text-[13px] font-semibold leading-tight">{m.mutationCode}</span>
-                      <span className="mt-1.5 block text-2xl font-semibold leading-none">
+                      <span className="line-clamp-2 block break-words text-[13px] font-semibold leading-tight text-ink">{m.mutationCode}</span>
+                      <span className="mt-1.5 block text-2xl font-semibold leading-none text-brand-600">
                         {Math.round(m.escapeProbability * 100)}
-                        <span className="text-xs text-white/60">%</span>
+                        <span className="text-xs text-ink-soft">%</span>
                       </span>
                       <span className="text-[11px] text-white/60">escape</span>
                     </span>
-                    <span className="h-1 rounded-full bg-white/15" title={`Viability ${Math.round(m.viabilityScore * 100)}%`}>
-                      <span className="block h-full rounded-full bg-brand-400" style={{ width: `${m.viabilityScore * 100}%` }} />
+                    <span className="h-1.5 rounded-full bg-brand-100" title={`Viability ${Math.round(m.viabilityScore * 100)}%`}>
+                      <span className="block h-full rounded-full bg-brand-600" style={{ width: `${m.viabilityScore * 100}%` }} />
                     </span>
                   </button>
                 ))}
               </div>
             )}
-            <p className="mt-3 text-[11px] text-ink-soft">
-              {mutations.length} analyzed · {threatCount} threats · {decoyCount} neutral decoys. The bar shows viability.
-            </p>
           </Card>
 
           <Card className="flex-1" title={<PanelTitle icon={Target}>Conserved Targets</PanelTitle>} actions={<ViewDetails to="/app/evaluation" />}>
@@ -666,20 +677,32 @@ export default function Dashboard() {
         </Card>
 
         <Card title={<PanelTitle icon={Layers}>Host-Receptor Expression</PanelTitle>}>
-          <div className="h-72">
-            <ResponsiveContainer>
-              <BarChart data={receptorData}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                <XAxis dataKey="organ" tick={{ fontSize: 11 }} />
-                <YAxis domain={[0, 100]} tick={{ fontSize: 11 }} />
-                <Tooltip />
-                <Legend />
-                <Bar dataKey="ACE2" fill="#345bd6" radius={[4, 4, 0, 0]} isAnimationActive={false} />
-                <Bar dataKey="TMPRSS2" fill="#0b0b0c" radius={[4, 4, 0, 0]} isAnimationActive={false} />
-                <Bar dataKey="NRP1" fill="#60a5fa" radius={[4, 4, 0, 0]} isAnimationActive={false} />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
+          {receptorData.length === 0 ? (
+            <p className="py-24 text-center text-sm text-ink-soft">
+              Expression is measured by the backend. Start it to see this chart.
+            </p>
+          ) : (
+            <div className="h-72">
+              <ResponsiveContainer>
+                <BarChart data={receptorData}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+                  <XAxis dataKey="organ" tick={{ fontSize: 11 }} />
+                  <YAxis domain={[0, 100]} tick={{ fontSize: 11 }} />
+                  <Tooltip />
+                  <Legend />
+                  {receptorGenes.map((gene, i) => (
+                    <Bar
+                      key={gene}
+                      dataKey={gene}
+                      fill={RECEPTOR_COLORS[i % RECEPTOR_COLORS.length]}
+                      radius={[4, 4, 0, 0]}
+                      isAnimationActive={false}
+                    />
+                  ))}
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          )}
           <p className="mt-2 text-[11px] text-ink-soft">Human Protein Atlas + GTEx, normalized to 100.</p>
         </Card>
 
@@ -687,20 +710,20 @@ export default function Dashboard() {
           title={<PanelTitle icon={ClipboardCheck}>Molecular Escape &amp; Decoy Gate</PanelTitle>}
           actions={<ViewDetails to="/app/sequence-lab">Sequence Lab</ViewDetails>}
         >
-          <div className="flex flex-col justify-between rounded-2xl border border-brand-600/15 bg-gradient-to-br from-slate-900 to-brand-950 p-4 text-white">
+          <div className="flex flex-col justify-between rounded-2xl border border-black/[0.06] bg-surface-2 p-4 text-ink">
             <div className="flex items-center justify-between gap-2">
               <span className="rounded-full bg-white/15 px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider">
                 3Dmol &amp; PubChem Ready
               </span>
               {selectedMutation && (
-                <span className="font-mono text-xs font-semibold text-sky-300">
+                <span className="font-mono text-xs font-semibold text-brand-600">
                   {selectedMutation.mutationCode} · site {selectedMutation.position}
                 </span>
               )}
             </div>
-            <p className="mt-2.5 text-xs leading-relaxed text-white/80">
+            <p className="mt-2.5 text-xs leading-relaxed text-ink-soft">
               Inspect PubChem 3D small-molecule conformers, chemical descriptors, and RCSB PDB{' '}
-              <span className="font-mono text-white">6M0J / 6VXX</span> escape heatmaps.
+              <span className="font-mono font-semibold text-ink">6M0J / 6VXX</span> escape heatmaps.
             </p>
             <div className="mt-3 flex flex-wrap gap-2">
               <Link
@@ -755,15 +778,15 @@ export default function Dashboard() {
         <Card title={<PanelTitle icon={Target}>Compartment-wise tropism &amp; ODE peaks</PanelTitle>} className="lg:col-span-2">
           <div className="overflow-x-auto">
             <table className="min-w-full text-sm">
-              <thead className="text-left text-xs uppercase text-slate-500">
+              <thead className="border-b border-slate-100 text-left text-xs uppercase text-slate-500">
                 <tr>
-                  <th className="py-2">Organ Compartment</th>
-                  <th>Primary Tissue</th>
-                  <th>ACE2 / TMPRSS2</th>
-                  <th>Entry share</th>
-                  <th>Live Peak Load</th>
-                  <th>Time to Peak</th>
-                  <th>240h AUC</th>
+                  <th className="py-2.5 pr-4 font-semibold whitespace-nowrap">Organ Compartment</th>
+                  <th className="py-2.5 pr-4 font-semibold">Primary Tissue</th>
+                  <th className="py-2.5 pr-4 font-semibold whitespace-nowrap">ACE2 / TMPRSS2</th>
+                  <th className="py-2.5 pr-4 font-semibold whitespace-nowrap">Entry share</th>
+                  <th className="py-2.5 pr-4 font-semibold whitespace-nowrap">Live Peak Load</th>
+                  <th className="py-2.5 pr-4 font-semibold whitespace-nowrap">Time to Peak</th>
+                  <th className="py-2.5 font-semibold whitespace-nowrap">240h AUC</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -773,15 +796,19 @@ export default function Dashboard() {
                     onClick={() => setSelectedOrgan(o.id)}
                     className={cn('cursor-pointer transition', selectedOrgan === o.id ? 'bg-brand-50/70' : 'hover:bg-surface')}
                   >
-                    <td className="py-2.5 font-medium text-ink">{o.name}</td>
-                    <td className="text-ink-soft">{o.primaryTissue}</td>
-                    <td>
-                      {o.receptors.ACE2} / {o.receptors.TMPRSS2}
+                    <td className="py-2.5 pr-4 font-medium text-ink whitespace-nowrap">{o.name}</td>
+                    <td className="py-2.5 pr-4 text-ink-soft">{o.primaryTissue}</td>
+                    <td className="py-2.5 pr-4 whitespace-nowrap">
+                      {backend.tropism[o.id]?.receptors.length
+                        ? backend.tropism[o.id]!.receptors.slice(0, 2)
+                            .map((r) => Math.round(r.value * 100))
+                            .join(' / ')
+                        : '-'}
                     </td>
-                    <td>{backend.tropism[o.id] ? `${backend.tropism[o.id]?.share.toFixed(1)}%` : '-'}</td>
-                    <td className="font-semibold text-brand-600">{odeResult.summary.peaks[o.id].toFixed(3)}</td>
-                    <td>{odeResult.summary.timeToPeakHours[o.id]}h</td>
-                    <td>{odeResult.summary.aucs[o.id].toFixed(1)}</td>
+                    <td className="py-2.5 pr-4 whitespace-nowrap">{backend.tropism[o.id] ? `${backend.tropism[o.id]?.share.toFixed(1)}%` : '-'}</td>
+                    <td className="py-2.5 pr-4 font-semibold text-brand-600 whitespace-nowrap">{odeResult.summary.peaks[o.id].toFixed(3)}</td>
+                    <td className="py-2.5 pr-4 whitespace-nowrap">{odeResult.summary.timeToPeakHours[o.id]}h</td>
+                    <td className="py-2.5 whitespace-nowrap">{odeResult.summary.aucs[o.id].toFixed(1)}</td>
                   </tr>
                 ))}
               </tbody>

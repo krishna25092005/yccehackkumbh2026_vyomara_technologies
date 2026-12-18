@@ -10,7 +10,6 @@ import {
   type BackendEvaluationMetrics,
 } from '@/lib/api';
 import { solveCoupledOrganOde } from '@/lib/odeEngine';
-import { CONSERVED_VULNERABILITIES, TEMPORAL_BENCHMARKS } from '@/lib/referenceData';
 import { useOpasStore } from '@/store/useOpasStore';
 
 export default function Evaluation() {
@@ -59,14 +58,7 @@ export default function Evaluation() {
     ? `Live FastAPI metrics synced (cutoff ${metrics?.temporal_cutoff_date ?? cutoffDate})`
     : null;
 
-  const chartData =
-    liveChartData ??
-    TEMPORAL_BENCHMARKS.map((b) => ({
-      name: b.modelName.replace('OPaS (ESM-2 + Structural + Chem)', 'OPaS'),
-      AUROC: b.auroc,
-      'PR-AUC': b.prAuc,
-      'Recall@Top15%': b.recallAt10,
-    }));
+  const chartData = liveChartData;
 
   function downloadEvalReport() {
     if (backendOnline) {
@@ -83,9 +75,13 @@ Generated: ${new Date().toISOString()}
 Temporal Cutoff: ${cutoffDate} (Zero Post-Cutoff Leakage Enforced)
 
 ## 1. Temporal Holdout Accuracy vs Random Baseline
-| Model | AUROC | PR-AUC | Recall@Top15% | Recall@20% |
-| --- | :---: | :---: | :---: | :---: |
-${TEMPORAL_BENCHMARKS.map((b) => `| ${b.modelName} | ${b.auroc.toFixed(2)} | ${b.prAuc.toFixed(2)} | ${b.recallAt10.toFixed(2)} | ${b.recallAt20.toFixed(2)} |`).join('\n')}
+${
+  chartData
+    ? `| Model | AUROC | PR-AUC | Recall@Top15% |\n| --- | :---: | :---: | :---: |\n${chartData
+        .map((b) => `| ${b.name} | ${b.AUROC.toFixed(4)} | ${b['PR-AUC'].toFixed(4)} | ${b['Recall@Top15%'].toFixed(4)} |`)
+        .join('\n')}`
+    : '_Model scores come from the backend\u0027s audit run and are unavailable offline. Start the backend and download the generated PDF report for the measured figures._'
+}
 
 ## 2. Blind FASTA Decoy Separation
 - Threats Flagged: ${mutations.filter((m) => m.tier === 'THREAT').length}
@@ -97,7 +93,13 @@ ${TEMPORAL_BENCHMARKS.map((b) => `| ${b.modelName} | ${b.auroc.toFixed(2)} | ${b
 - 2.2x Neutralization Pressure Lung Peak: ${highNeut.summary.peaks.lung.toFixed(3)}
 
 ## 4. Conserved Vulnerability Sites
-${CONSERVED_VULNERABILITIES.map((v) => `- #${v.rank} ${v.siteLabel} (${v.residueRange}): ${(v.conservationPreCutoff * 100).toFixed(1)}% conserved, mean escape ${v.meanEscapeProb.toFixed(2)}`).join('\n')}
+${
+  backendTargets?.length
+    ? backendTargets
+        .map((t, i) => `- #${i + 1} ${t.domain} (${t.start_site}-${t.end_site}): ${(t.conservation_score * 100).toFixed(1)}% conserved, mean escape ${t.mean_predicted_escape.toFixed(4)}`)
+        .join('\n')
+    : '_Conserved sites are scored by the backend and are unavailable offline._'
+}
 `;
     const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
     const url = URL.createObjectURL(blob);
@@ -144,6 +146,12 @@ ${CONSERVED_VULNERABILITIES.map((v) => `- #${v.rank} ${v.siteLabel} (${v.residue
         </Card>
 
         <Card title="Holdout AUROC, PR-AUC & Recall vs Random Baseline" className="lg:col-span-7">
+          {!chartData ? (
+            <p className="py-20 text-center text-sm text-ink-soft">
+              These are the trained model's measured scores, read from the backend's audit
+              run. Start the backend to see them.
+            </p>
+          ) : (
           <div className="h-64">
             <ResponsiveContainer>
               <BarChart data={chartData}>
@@ -159,6 +167,7 @@ ${CONSERVED_VULNERABILITIES.map((v) => `- #${v.rank} ${v.siteLabel} (${v.residue
               </BarChart>
             </ResponsiveContainer>
           </div>
+          )}
         </Card>
 
         <Card
@@ -173,33 +182,33 @@ ${CONSERVED_VULNERABILITIES.map((v) => `- #${v.rank} ${v.siteLabel} (${v.residue
           <div className="overflow-x-auto">
             {backendTargets ? (
               <table className="min-w-full text-sm">
-                <thead className="text-left text-xs uppercase text-slate-500">
+                <thead className="border-b border-slate-100 text-left text-xs uppercase text-slate-500">
                   <tr>
-                    <th className="py-2">Rank</th>
-                    <th>Domain</th>
-                    <th>Residue Range</th>
-                    <th>Motif</th>
-                    <th>Pre-Cutoff Conservation</th>
-                    <th>Mean Escape Prob</th>
-                    <th>Pre-Cutoff GISAID</th>
-                    <th>Omicron Hits</th>
-                    <th>Mechanism</th>
+                    <th className="py-2.5 pr-4 font-semibold">Rank</th>
+                    <th className="py-2.5 pr-4 font-semibold">Domain</th>
+                    <th className="whitespace-nowrap py-2.5 pr-4 font-semibold">Residue Range</th>
+                    <th className="py-2.5 pr-4 font-semibold">Motif</th>
+                    <th className="whitespace-nowrap py-2.5 pr-4 font-semibold">Pre-Cutoff Conservation</th>
+                    <th className="whitespace-nowrap py-2.5 pr-4 font-semibold">Mean Escape Prob</th>
+                    <th className="whitespace-nowrap py-2.5 pr-4 font-semibold">Pre-Cutoff GISAID</th>
+                    <th className="whitespace-nowrap py-2.5 pr-4 font-semibold">Omicron Hits</th>
+                    <th className="py-2.5 font-semibold">Mechanism</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {backendTargets.map((t, i) => (
                     <tr key={`${t.domain}-${t.start_site}`}>
-                      <td className="py-2.5 font-semibold text-ink">#{i + 1}</td>
-                      <td className="font-medium text-ink">{t.domain}</td>
-                      <td className="whitespace-nowrap font-mono text-xs text-ink-soft">
+                      <td className="whitespace-nowrap py-2.5 pr-4 font-semibold text-ink">#{i + 1}</td>
+                      <td className="whitespace-nowrap py-2.5 pr-4 font-medium text-ink">{t.domain}</td>
+                      <td className="whitespace-nowrap py-2.5 pr-4 font-mono text-xs text-ink-soft">
                         {t.start_site}-{t.end_site}
                       </td>
-                      <td className="font-mono text-[11px] text-ink-soft">{t.motif_sequence}</td>
-                      <td className="font-semibold text-emerald-700">
+                      <td className="whitespace-nowrap py-2.5 pr-4 font-mono text-xs text-brand-700">{t.motif_sequence}</td>
+                      <td className="whitespace-nowrap py-2.5 pr-4 font-semibold text-emerald-700">
                         {(t.conservation_score * 100).toFixed(1)}%
                       </td>
-                      <td>{(t.mean_predicted_escape * 100).toFixed(2)}%</td>
-                      <td className="font-mono text-xs text-ink-soft">
+                      <td className="whitespace-nowrap py-2.5 pr-4">{(t.mean_predicted_escape * 100).toFixed(2)}%</td>
+                      <td className="whitespace-nowrap py-2.5 pr-4 font-mono text-xs text-ink-soft">
                         {t.pre_cutoff_gisaid_mutations.toLocaleString()}
                       </td>
                       <td className="font-mono text-xs text-ink-soft">{t.post_cutoff_omicron_hits}</td>
@@ -209,37 +218,15 @@ ${CONSERVED_VULNERABILITIES.map((v) => `- #${v.rank} ${v.siteLabel} (${v.residue
                 </tbody>
               </table>
             ) : (
-            <table className="min-w-full text-sm">
-              <thead className="text-left text-xs uppercase text-slate-500">
-                <tr>
-                  <th className="py-2">Rank</th>
-                  <th>Target Site</th>
-                  <th>Residue Range</th>
-                  <th>Pre-Cutoff Conservation</th>
-                  <th>Mean Escape Prob</th>
-                  <th>ESM-2 Penalty</th>
-                  <th>Therapeutic Role</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {CONSERVED_VULNERABILITIES.map((s) => (
-                  <tr key={s.rank}>
-                    <td className="py-2.5 font-semibold text-ink">#{s.rank}</td>
-                    <td className="font-medium text-ink">{s.siteLabel}</td>
-                    <td className="font-mono text-xs text-ink-soft">{s.residueRange}</td>
-                    <td className="font-semibold text-emerald-700">{(s.conservationPreCutoff * 100).toFixed(1)}%</td>
-                    <td>{(s.meanEscapeProb * 100).toFixed(0)}%</td>
-                    <td className="font-mono text-xs text-ink-soft">{s.esm2FitnessPenalty.toFixed(1)}</td>
-                    <td className="min-w-[14rem] text-ink-soft">{s.recommendedRole}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+              <p className="py-8 text-center text-sm text-ink-soft">
+                Conserved sites are scored by the backend against the pre-cutoff alignment.
+                Start the backend to see them.
+              </p>
             )}
           </div>
         </Card>
 
-        <div className="grid gap-5 lg:grid-cols-2">
+        <div className="grid gap-4 lg:col-span-12 lg:grid-cols-2">
           <AuditTrailCard backendOnline={backendOnline} />
           <DatasetProvenanceCard backendOnline={backendOnline} />
         </div>

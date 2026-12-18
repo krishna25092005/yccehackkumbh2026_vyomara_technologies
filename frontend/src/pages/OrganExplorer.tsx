@@ -13,6 +13,8 @@ const TIMELINE_MILESTONES = [
   '2022-01 (Holdout Verification)',
 ];
 
+const RECEPTOR_COLORS = ['#345bd6', '#0b0b0c', '#64748b', '#059669', '#b45309', '#7c3aed'];
+
 export default function OrganExplorer() {
   const {
     selectedOrgan,
@@ -25,44 +27,44 @@ export default function OrganExplorer() {
     backendTropism,
   } = useOpasStore();
 
-  // Prefer the backend's measured expression over the bundled table. The
-  // bundled profiles still supply the anatomy copy, which the API does not
-  // carry, and stand in entirely when the backend is unreachable.
+  // Anatomy comes from the bundled profiles, which the API does not carry.
+  // Every number comes from the backend: receptor expression is measured from
+  // HPA and GTEx, so there is no bundled stand-in to fall back to.
   const profiles = useMemo(() => {
-    const live = backendTropism?.organs;
-    if (!live?.length) return ORGAN_PROFILES;
-
-    const byOrgan = new Map(live.map((o) => [o.organ, o]));
+    const byOrgan = new Map((backendTropism?.organs ?? []).map((o) => [o.organ, o]));
     return ORGAN_PROFILES.map((profile) => {
       const organ = byOrgan.get(profile.id);
-      if (!organ) return profile;
+      if (!organ) return { ...profile, expression: null, tropismIndex: null };
 
-      const expression = { ...profile.receptors };
+      const expression: Record<string, number> = {};
       for (const receptor of organ.receptor_breakdown) {
-        if (receptor.gene_symbol in expression) {
-          const key = receptor.gene_symbol as keyof typeof expression;
-          expression[key] = Math.round(receptor.normalized_expression * 100);
-        }
+        expression[receptor.gene_symbol] = Math.round(receptor.normalized_expression * 100);
       }
-
       return {
         ...profile,
-        receptors: expression,
-        baselineTropism: organ.tropism_entry_index,
-        dataSource: 'HPA consensus + GTEx v8 (live)',
+        expression,
+        tropismIndex: organ.tropism_entry_index,
         clinicalContextNote: organ.primary_role || profile.clinicalContextNote,
       };
     });
   }, [backendTropism]);
 
+  const hasLiveExpression = profiles.some((p) => p.expression !== null);
   const activeOrgan = profiles.find((o) => o.id === selectedOrgan) ?? profiles[1];
+
+  // Chart whichever receptors the backend actually reported for this pathogen
+  // profile, rather than a fixed four that may not apply to it.
+  const receptorGenes = useMemo(() => {
+    const genes = new Set<string>();
+    for (const p of profiles) {
+      for (const g of Object.keys(p.expression ?? {})) genes.add(g);
+    }
+    return [...genes].sort();
+  }, [profiles]);
 
   const chartData = profiles.map((o) => ({
     organ: o.name.split(' ')[0],
-    ACE2: o.receptors.ACE2,
-    TMPRSS2: o.receptors.TMPRSS2,
-    FURIN: o.receptors.FURIN,
-    NRP1: o.receptors.NRP1,
+    ...(o.expression ?? {}),
   }));
 
   return (
@@ -125,37 +127,63 @@ export default function OrganExplorer() {
         <div className="space-y-4 xl:col-span-6">
           <Card title={`${activeOrgan.name} — ${activeOrgan.compartmentLabel}`}>
             <p className="text-xs text-ink-soft">
-              {activeOrgan.dataSource} · tropism entry index{' '}
-              <span className="font-semibold text-ink">{activeOrgan.baselineTropism.toFixed(3)}</span>
+              {activeOrgan.tropismIndex === null ? (
+                'Receptor expression is measured by the backend from HPA and GTEx.'
+              ) : (
+                <>
+                  HPA consensus + GTEx v8 · tropism entry index{' '}
+                  <span className="font-semibold text-ink">
+                    {activeOrgan.tropismIndex.toFixed(3)}
+                  </span>
+                </>
+              )}
             </p>
             <p className="mt-2 text-sm leading-relaxed text-ink">{activeOrgan.clinicalContextNote}</p>
-            <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
-              {Object.entries(activeOrgan.receptors).map(([rec, val]) => (
-                <div key={rec} className="rounded-2xl bg-surface p-3">
-                  <p className="break-normal text-xs text-ink-soft">{rec}</p>
-                  <p className="mt-1 text-2xl font-semibold text-brand-600">{val}</p>
-                  <p className="text-[11px] text-ink-soft">norm. nTPM</p>
-                </div>
-              ))}
-            </div>
+            {activeOrgan.expression === null ? (
+              <p className="mt-4 rounded-2xl bg-surface px-3 py-6 text-center text-sm text-ink-soft">
+                Start the backend to see this organ's measured receptor expression.
+              </p>
+            ) : (
+              <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+                {Object.entries(activeOrgan.expression).map(([rec, val]) => (
+                  <div key={rec} className="rounded-2xl bg-surface p-3">
+                    <p className="break-normal text-xs text-ink-soft">{rec}</p>
+                    <p className="mt-1 text-2xl font-semibold text-brand-600">{val}</p>
+                    <p className="text-[11px] text-ink-soft">norm. nTPM</p>
+                  </div>
+                ))}
+              </div>
+            )}
           </Card>
 
           <Card title="Cross-Organ Receptor Expression">
-            <div className="h-64">
-              <ResponsiveContainer>
-                <BarChart data={chartData}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                  <XAxis dataKey="organ" tick={{ fontSize: 11 }} />
-                  <YAxis domain={[0, 100]} tick={{ fontSize: 11 }} />
-                  <Tooltip />
-                  <Legend />
-                  <Bar dataKey="ACE2" fill="#345bd6" radius={[4, 4, 0, 0]} isAnimationActive={false} />
-                  <Bar dataKey="TMPRSS2" fill="#0b0b0c" radius={[4, 4, 0, 0]} isAnimationActive={false} />
-                  <Bar dataKey="FURIN" fill="#64748b" radius={[4, 4, 0, 0]} isAnimationActive={false} />
-                  <Bar dataKey="NRP1" fill="#059669" radius={[4, 4, 0, 0]} isAnimationActive={false} />
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
+            {!hasLiveExpression ? (
+              <p className="py-20 text-center text-sm text-ink-soft">
+                Expression is measured by the backend from HPA consensus and GTEx v8.
+                Start the backend to see it.
+              </p>
+            ) : (
+              <div className="h-64">
+                <ResponsiveContainer>
+                  <BarChart data={chartData}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+                    <XAxis dataKey="organ" tick={{ fontSize: 11 }} />
+                    <YAxis domain={[0, 100]} tick={{ fontSize: 11 }} />
+                    <Tooltip />
+                    <Legend />
+                    {receptorGenes.map((gene, i) => (
+                      <Bar
+                        key={gene}
+                        dataKey={gene}
+                        fill={RECEPTOR_COLORS[i % RECEPTOR_COLORS.length]}
+                        radius={[4, 4, 0, 0]}
+                        isAnimationActive={false}
+                      />
+                    ))}
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            )}
           </Card>
 
           <Card title="Evidence Timeline">

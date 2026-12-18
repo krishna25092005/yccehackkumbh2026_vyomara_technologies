@@ -55,12 +55,15 @@ from app.core.config import get_settings
 from app.core.logging import get_logger
 from app.core.provenance import DATA_SOURCES
 from app.db.repository import get_repository
+from app.pathogens import TRAIT_WEIGHTS, list_reference_pathogens, match_pathogen
+from app.pathogens.catalog import organ_vocabulary, simulatable_organs, trait_vocabulary
 from app.reports import build_eval_report_pdf
 from app.ml.inference import SequenceAnalysisResult, analyze_fasta_sequences
 from app.schemas.api import (
     AblyTokenRequestBody,
     AnalyzeFastaTextRequest,
     ChatMessageCreateRequest,
+    NewPathogenRequest,
     ChatReactionRequest,
     ChatRoomCreateRequest,
     DiffDockRequest,
@@ -949,3 +952,78 @@ async def toggle_chat_message_reaction(
         "message": updated,
         "realtime_published": realtime_published,
     }
+
+
+# ---------------------------------------------------------------------------
+# New pathogen identification: match against documented reference pathogens
+# ---------------------------------------------------------------------------
+
+
+@router.get("/pathogens/reference", tags=["Pathogen Identification"])
+def list_pathogen_reference(include_tropism: bool = Query(default=False)) -> Any:
+    """The documented pathogens a new description is matched against.
+
+    Also returns the allowed values per trait and the weight each carries, so
+    the input form and the scoring stay in step with the catalogue.
+    """
+    try:
+        entries = list_reference_pathogens()
+    except (FileNotFoundError, ValueError) as exc:
+        logger.exception("Pathogen reference catalogue unavailable")
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+    if not include_tropism:
+        entries = [{k: v for k, v in e.items() if k != "organ_tropism"} for e in entries]
+
+    return {
+        "count": len(entries),
+        "pathogens": entries,
+        "trait_vocabulary": trait_vocabulary(),
+        "trait_weights": TRAIT_WEIGHTS,
+        "organ_vocabulary": organ_vocabulary(),
+        "simulatable_organs": simulatable_organs(),
+        "provenance": (
+            "Curated literature consensus values, not measurements produced by "
+            "this system. Each entry names its source."
+        ),
+    }
+
+
+@router.post("/pathogens/identify", tags=["Pathogen Identification"])
+def identify_new_pathogen(payload: NewPathogenRequest) -> Any:
+    """Match a newly described pathogen and predict the organs it may target.
+
+    The closest documented pathogens are ranked by trait agreement tempered by
+    how much the researcher was able to specify, and the organ-targeting and
+    damage profiles of the top matches are carried across as a starting
+    hypothesis for the new pathogen.
+    """
+    observed = payload.model_dump(exclude={"name", "top_n"}, exclude_none=True)
+    try:
+        result = match_pathogen(observed, top_n=payload.top_n)
+    except (FileNotFoundError, ValueError) as exc:
+        logger.exception("Pathogen matching failed")
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+    result["query_name"] = payload.name
+    result["disclaimer"] = (
+        "Organ targets are inferred from documented pathogens with similar "
+        "characteristics. They are a research hypothesis to direct further work, "
+        "not a diagnosis or a measurement of this pathogen."
+    )
+
+    try:
+        get_repository().record_audit(
+            event_type="pathogen_identification_run",
+            actor="researcher",
+            detail={
+                "query_name": payload.name,
+                "traits_supplied": result.get("traits_supplied", []),
+                "status": result.get("status"),
+                "top_match": (result.get("matches") or [{}])[0].get("name"),
+            },
+        )
+    except Exception:  # noqa: BLE001 - the audit trail must never break the answer
+        logger.warning("Could not record the pathogen identification audit entry", exc_info=True)
+
+    return result

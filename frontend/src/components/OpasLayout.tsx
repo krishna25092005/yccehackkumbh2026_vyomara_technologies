@@ -1,16 +1,6 @@
-import { Suspense, useEffect, type ReactNode } from 'react';
+import { Suspense, useEffect, useState, type ReactNode } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
-import {
-  Activity,
-  BarChart3,
-  BookOpen,
-  Dna,
-  FlaskConical,
-  HeartPulse,
-  LogOut,
-  ShieldCheck,
-  Upload,
-} from 'lucide-react';
+import { Activity, BarChart3, BookOpen, Dna, FlaskConical, HeartPulse, LogOut, Microscope, PanelLeftClose, PanelLeftOpen, ShieldCheck, Upload } from 'lucide-react';
 import { useAuth } from '@/auth/AuthContext';
 import { cn } from '@/lib/cn';
 import { PageSkeleton } from '@/components/ui';
@@ -26,6 +16,7 @@ interface NavItem {
 export const OPAS_NAV: NavItem[] = [
   { to: '/app', label: 'Dashboard', icon: <BarChart3 className="h-4 w-4" />, end: true },
   { to: '/app/sequence-lab', label: 'Sequence Lab', icon: <Dna className="h-4 w-4" /> },
+  { to: '/app/identify', label: 'Identify Pathogen', icon: <Microscope className="h-4 w-4" /> },
   { to: '/app/organ-explorer', label: 'Organ Explorer', icon: <HeartPulse className="h-4 w-4" /> },
   { to: '/app/simulation-lab', label: 'ODE Simulation', icon: <Activity className="h-4 w-4" /> },
   { to: '/app/evaluation', label: 'Temporal Audit', icon: <ShieldCheck className="h-4 w-4" /> },
@@ -44,23 +35,35 @@ export function Logo({ className, light }: { className?: string; light?: boolean
   );
 }
 
-function Brand() {
+function Brand({ collapsed = false }: { collapsed?: boolean }) {
   return (
-    <Link to="/" className="flex min-w-0 items-center gap-2.5">
+    <Link to="/" className={cn('flex min-w-0 items-center', collapsed ? 'justify-center' : 'gap-2.5')}>
       <img src="/opas-icon.png" alt="OPaS icon" className="h-9 w-9 shrink-0 rounded-full object-contain" />
-      <span className="min-w-0">
-        <span className="block truncate text-[15px] font-semibold leading-tight tracking-tight text-ink">
-          OPaS
+      {!collapsed && (
+        <span className="min-w-0">
+          <span className="block truncate text-[15px] font-semibold leading-tight tracking-tight text-ink">
+            OPaS
+          </span>
+          <span className="block truncate text-[11px] font-medium text-ink-soft">
+            Organism Pathogen Simulation
+          </span>
         </span>
-        <span className="block truncate text-[11px] font-medium text-ink-soft">
-          Organism Pathogen Simulation
-        </span>
-      </span>
+      )}
     </Link>
   );
 }
 
-function ScopeCard() {
+function ScopeCard({ collapsed = false }: { collapsed?: boolean }) {
+  if (collapsed) {
+    return (
+      <div
+        title="Temporal Discipline: Pre-cutoff split enforced at 2021-10-31. Research simulation only."
+        className="mx-auto mt-6 flex h-11 w-11 items-center justify-center rounded-2xl bg-brand-gradient text-white shadow-sm"
+      >
+        <ShieldCheck className="h-4 w-4" aria-hidden />
+      </div>
+    );
+  }
   return (
     <div className="relative mt-6 overflow-hidden rounded-3xl bg-brand-gradient p-4 text-white">
       <div className="pointer-events-none absolute -right-6 -top-6 h-24 w-24 rounded-full bg-white/10" />
@@ -109,6 +112,7 @@ function SignedInBadge() {
 
 export function OpasLayout() {
   const checkBackendHealth = useOpasStore((s) => s.checkBackendHealth);
+  const [navCollapsed, setNavCollapsed] = useState(false);
   // The dashboard has three columns, so it gets more room than the other pages.
   const wide = useLocation().pathname === '/app';
 
@@ -119,10 +123,24 @@ export function OpasLayout() {
   return (
     <div className="flex min-h-screen overflow-x-clip bg-surface">
       {/* Desktop white floating rounded sidebar (Swasth ClinicLayout) */}
-      <aside className="no-print sticky top-0 hidden h-screen w-[256px] shrink-0 p-3 lg:block">
-        <div className="flex h-full flex-col rounded-4xl bg-white p-4 shadow-soft">
-          <div className="mb-6 px-1 pt-1">
-            <Brand />
+      <aside
+        className={cn(
+          'no-print sticky top-0 hidden h-screen shrink-0 p-3 transition-all duration-200 lg:block',
+          navCollapsed ? 'w-[84px]' : 'w-[256px]',
+        )}
+      >
+        <div className={cn('flex h-full flex-col rounded-4xl bg-white shadow-soft', navCollapsed ? 'p-2.5' : 'p-4')}>
+          <div className={cn('mb-6 pt-1', navCollapsed ? 'flex flex-col items-center gap-2' : 'flex items-center justify-between gap-2 px-1')}>
+            <Brand collapsed={navCollapsed} />
+            <button
+              type="button"
+              onClick={() => setNavCollapsed((c) => !c)}
+              aria-label={navCollapsed ? 'Expand navigation' : 'Collapse navigation'}
+              title={navCollapsed ? 'Expand navigation' : 'Wrap / collapse navigation'}
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-surface text-ink-soft transition hover:bg-surface-3 hover:text-ink"
+            >
+              {navCollapsed ? <PanelLeftOpen className="h-4 w-4" /> : <PanelLeftClose className="h-4 w-4" />}
+            </button>
           </div>
           <nav className="space-y-1" aria-label="OPaS workspace navigation">
             {OPAS_NAV.map((i) => (
@@ -130,9 +148,12 @@ export function OpasLayout() {
                 key={i.to}
                 to={i.to}
                 end={i.end}
+                title={navCollapsed ? i.label : undefined}
+                aria-label={i.label}
                 className={({ isActive }) =>
                   cn(
-                    'flex items-center gap-3 rounded-full px-4 py-2.5 text-[13px] font-medium transition',
+                    'flex items-center rounded-full text-[13px] font-medium transition',
+                    navCollapsed ? 'justify-center p-2.5' : 'gap-3 px-4 py-2.5',
                     isActive
                       ? 'bg-ink-black text-white shadow-[0_8px_20px_-10px_rgba(0,0,0,0.6)]'
                       : 'text-ink-soft hover:bg-surface hover:text-ink',
@@ -140,12 +161,12 @@ export function OpasLayout() {
                 }
               >
                 {i.icon}
-                {i.label}
+                {!navCollapsed && i.label}
               </NavLink>
             ))}
           </nav>
           <div className="mt-auto">
-            <ScopeCard />
+            <ScopeCard collapsed={navCollapsed} />
           </div>
         </div>
       </aside>

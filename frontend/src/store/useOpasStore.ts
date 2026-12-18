@@ -11,7 +11,6 @@ import type {
 import {
   getLayerPreset,
   INITIAL_ANATOMICAL_LAYERS,
-  INITIAL_MUTATIONS,
   SAMPLE_BLIND_FASTA,
 } from '@/lib/referenceData';
 import { parseAndAnalyzeFasta } from '@/lib/fastaParser';
@@ -155,7 +154,8 @@ interface OpasState {
   rawFasta: string;
   fastaError: string | null;
   mutations: MutationAnalysis[];
-  selectedMutationId: string;
+  /** null until an analysis has produced mutations to select from. */
+  selectedMutationId: string | null;
 
   layers: AnatomicalLayerState[];
   selectedOrgan: OrganId;
@@ -206,8 +206,8 @@ export const useOpasStore = create<OpasState>((set, get) => ({
   cutoffDate: '2021-10-31',
   rawFasta: SAMPLE_BLIND_FASTA,
   fastaError: null,
-  mutations: INITIAL_MUTATIONS,
-  selectedMutationId: INITIAL_MUTATIONS[0].id,
+  mutations: [],
+  selectedMutationId: null,
 
   layers: INITIAL_ANATOMICAL_LAYERS,
   selectedOrgan: 'lung',
@@ -351,7 +351,7 @@ export const useOpasStore = create<OpasState>((set, get) => ({
         backendOnline: true,
         isAnalyzing: false,
         lastJobId: job.job_id,
-        mutations: mapped.length ? mapped : INITIAL_MUTATIONS,
+        mutations: mapped,
         selectedMutationId: lead ? lead.id : '',
         selectedOrgan: lead ? lead.primaryOrgan : 'nasal',
         affinityMult: lead ? lead.affinityShift : 1.0,
@@ -389,7 +389,7 @@ export const useOpasStore = create<OpasState>((set, get) => ({
         backendOnline: true,
         isAnalyzing: false,
         lastJobId: job.job_id,
-        mutations: mapped.length ? mapped : INITIAL_MUTATIONS,
+        mutations: mapped,
         selectedMutationId: lead ? lead.id : '',
         selectedOrgan: lead ? lead.primaryOrgan : 'nasal',
         affinityMult: lead ? lead.affinityShift : 1.0,
@@ -410,7 +410,7 @@ export const useOpasStore = create<OpasState>((set, get) => ({
         backendOnline: true,
         isAnalyzing: false,
         lastJobId: job.job_id,
-        mutations: mapped.length ? mapped : INITIAL_MUTATIONS,
+        mutations: mapped,
         selectedMutationId: lead ? lead.id : '',
         selectedOrgan: lead ? lead.primaryOrgan : 'nasal',
         affinityMult: lead ? lead.affinityShift : 1.0,
@@ -425,10 +425,8 @@ export const useOpasStore = create<OpasState>((set, get) => ({
     set({
       rawFasta: SAMPLE_BLIND_FASTA,
       fastaError: null,
-      mutations: INITIAL_MUTATIONS,
-      selectedMutationId: INITIAL_MUTATIONS[0].id,
-      selectedOrgan: INITIAL_MUTATIONS[0].primaryOrgan,
-      affinityMult: INITIAL_MUTATIONS[0].affinityShift,
+      mutations: [],
+      selectedMutationId: null,
       backendOde: null,
     }),
 }));

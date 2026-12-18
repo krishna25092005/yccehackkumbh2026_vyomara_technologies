@@ -14,6 +14,7 @@ const OrganExplorer = lazy(() => import('@/pages/OrganExplorer'));
 const SimulationLab = lazy(() => import('@/pages/SimulationLab'));
 const Evaluation = lazy(() => import('@/pages/Evaluation'));
 const References = lazy(() => import('@/pages/References'));
+const PathogenIdentify = lazy(() => import('@/pages/PathogenIdentify'));
 
 export default function App() {
   return (
@@ -37,6 +38,7 @@ export default function App() {
               <Route path="organ-explorer" element={<OrganExplorer />} />
               <Route path="simulation-lab" element={<SimulationLab />} />
               <Route path="evaluation" element={<Evaluation />} />
+              <Route path="identify" element={<PathogenIdentify />} />
               <Route path="references" element={<References />} />
             </Route>
             <Route path="*" element={<Navigate to="/" replace />} />

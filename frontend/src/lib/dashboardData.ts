@@ -6,7 +6,6 @@ import {
   fetchBackendLeakageAudit,
   fetchBackendOrganTropism,
 } from '@/lib/api';
-import { CONSERVED_VULNERABILITIES } from '@/lib/referenceData';
 import type { OrganId, PathogenMode } from '@/types/opas';
 
 type Rec = Record<string, unknown>;
@@ -44,13 +43,9 @@ export interface DashboardBackend {
   tropism: Partial<Record<OrganId, OrganTropism>>;
 }
 
-const FALLBACK_TARGETS: TargetSite[] = CONSERVED_VULNERABILITIES.map((v) => ({
-  label: v.siteLabel,
-  range: v.residueRange,
-  conservation: v.conservationPreCutoff,
-  escape: v.meanEscapeProb,
-  note: v.recommendedRole,
-}));
+// No bundled stand-in: the target sites are scored by the backend against
+// the pre-cutoff alignment, so with no backend there is nothing to show.
+const FALLBACK_TARGETS: TargetSite[] = [];
 
 const EMPTY: DashboardBackend = {
   auroc: null,

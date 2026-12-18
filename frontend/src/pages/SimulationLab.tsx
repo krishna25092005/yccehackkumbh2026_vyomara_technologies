@@ -143,14 +143,14 @@ export default function SimulationLab() {
           <Card title="Quantitative Comparison vs Wild-Type Baseline">
             <div className="overflow-x-auto">
               <table className="min-w-full text-sm">
-                <thead className="text-left text-xs uppercase text-slate-500">
+                <thead className="border-b border-slate-100 text-left text-xs uppercase text-slate-500">
                   <tr>
-                    <th className="py-2">Compartment</th>
-                    <th>WT Peak</th>
-                    <th>Live Peak</th>
-                    <th>Peak Delta</th>
-                    <th>Time to Peak</th>
-                    <th>240h AUC</th>
+                    <th className="py-2.5 pr-4 font-semibold whitespace-nowrap">Compartment</th>
+                    <th className="py-2.5 pr-4 font-semibold whitespace-nowrap">WT Peak</th>
+                    <th className="py-2.5 pr-4 font-semibold whitespace-nowrap">Live Peak</th>
+                    <th className="py-2.5 pr-4 font-semibold whitespace-nowrap">Peak Delta</th>
+                    <th className="py-2.5 pr-4 font-semibold whitespace-nowrap">Time to Peak</th>
+                    <th className="py-2.5 font-semibold whitespace-nowrap">240h AUC</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
@@ -160,14 +160,14 @@ export default function SimulationLab() {
                     const deltaPct = wt > 0 ? ((live - wt) / wt) * 100 : 0;
                     return (
                       <tr key={o.id}>
-                        <td className="py-2.5 font-medium text-ink">{o.name}</td>
-                        <td className="text-ink-soft">{wt.toFixed(3)}</td>
-                        <td className="font-semibold text-ink">{live.toFixed(3)}</td>
-                        <td className={`font-semibold ${deltaPct > 2 ? 'text-red-600' : deltaPct < -2 ? 'text-emerald-700' : 'text-ink-soft'}`}>
+                        <td className="py-2.5 pr-4 font-medium text-ink whitespace-nowrap">{o.name}</td>
+                        <td className="py-2.5 pr-4 text-ink-soft whitespace-nowrap">{wt.toFixed(3)}</td>
+                        <td className="py-2.5 pr-4 font-semibold text-ink whitespace-nowrap">{live.toFixed(3)}</td>
+                        <td className={`py-2.5 pr-4 font-semibold whitespace-nowrap ${deltaPct > 2 ? 'text-red-600' : deltaPct < -2 ? 'text-emerald-700' : 'text-ink-soft'}`}>
                           {deltaPct >= 0 ? '+' : ''}{deltaPct.toFixed(1)}%
                         </td>
-                        <td className="text-ink-soft">{liveResult.summary.timeToPeakHours[o.id]}h</td>
-                        <td className="text-ink-soft">{liveResult.summary.aucs[o.id].toFixed(1)}</td>
+                        <td className="py-2.5 pr-4 text-ink-soft whitespace-nowrap">{liveResult.summary.timeToPeakHours[o.id]}h</td>
+                        <td className="py-2.5 text-ink-soft whitespace-nowrap">{liveResult.summary.aucs[o.id].toFixed(1)}</td>
                       </tr>
                     );
                   })}

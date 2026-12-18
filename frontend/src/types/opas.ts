@@ -47,19 +47,17 @@ export interface MutationAnalysis {
   provenance: string;
 }
 
+/**
+ * Anatomy the API does not carry. Receptor expression and the tropism entry
+ * index are deliberately absent: the backend measures those from HPA and
+ * GTEx, and carrying placeholder numbers here is what let invented figures
+ * reach the screen before.
+ */
 export interface OrganProfile {
   id: OrganId;
   name: string;
   compartmentLabel: string;
   primaryTissue: string;
-  receptors: {
-    ACE2: number;
-    TMPRSS2: number;
-    FURIN: number;
-    NRP1: number;
-  };
-  dataSource: string;
-  baselineTropism: number;
   clinicalContextNote: string;
 }
 
