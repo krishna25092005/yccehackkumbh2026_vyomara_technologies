@@ -46,6 +46,24 @@ class Settings(BaseSettings):
     LOCAL_SQLITE_PATH: Path = BACKEND_ROOT / "storage" / "pathoscope.db"
     EVAL_REPORT_PATH: Path = BACKEND_ROOT / "EVAL_REPORT.md"
 
+    # NVIDIA BioNeMo NIM settings (OPTIONAL enhancement layer).
+    # The core scored pipeline must never depend on these: ESM2 embeddings used
+    # for the temporal-holdout score are computed LOCALLY so the run stays
+    # deterministic, offline-capable and free of pretraining-leakage objections.
+    #
+    # Verified live against this account on 2026-12-18:
+    #   DiffDock  POST {base}/biology/mit/diffdock          -> 200, synchronous (~3s)
+    #   GenMol    POST {base}/biology/nvidia/genmol/generate -> 200, synchronous
+    #   MolMIM    POST {base}/biology/nvidia/molmim/generate -> 400 DEGRADED
+    # Hosted protein folding is NOT available: ESMFold and AlphaFold2 both
+    # return 410 Gone (end of life 2026-08-25); OpenFold2/Boltz-2 return 404.
+    NVIDIA_API_KEY: str = ""
+    NVIDIA_NIM_HEALTH_BASE_URL: str = "https://health.api.nvidia.com/v1"
+    ENABLE_BIONEMO_DOCKING: bool = True
+    ENABLE_BIONEMO_GENMOL: bool = False
+    BIONEMO_TIMEOUT_SECONDS: int = 300
+    BIONEMO_MAX_POSES: int = 10
+
     # Database / Supabase settings
     DB_MODE: Literal["auto", "sqlite", "supabase"] = "auto"
     SUPABASE_URL: str = ""
@@ -60,6 +78,16 @@ class Settings(BaseSettings):
         has_rest = bool(self.SUPABASE_URL.strip() and self.SUPABASE_SERVICE_ROLE_KEY.strip())
         has_pg = bool(self.DATABASE_URL.strip())
         return has_rest or has_pg
+
+    @property
+    def is_bionemo_available(self) -> bool:
+        """Return True if an NVIDIA NIM key is present for optional enhancements."""
+        return bool(self.NVIDIA_API_KEY.strip())
+
+    @property
+    def bionemo_docking_enabled(self) -> bool:
+        """Return True only if docking is both requested and credentialed."""
+        return self.ENABLE_BIONEMO_DOCKING and self.is_bionemo_available
 
     @property
     def active_db_backend(self) -> str:
