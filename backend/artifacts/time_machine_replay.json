@@ -1,0 +1,429 @@
+{
+  "cutoff_date": "2021-10-31",
+  "model": "facebook/esm2_t6_8M_UR50D",
+  "timeline": {
+    "variant": "Omicron (B.1.1.529)",
+    "first_reported_to_who": "2021-11-24",
+    "designated_voc": "2021-11-26",
+    "source": "WHO statement, 26 November 2021"
+  },
+  "frozen": {
+    "train_count": 16980,
+    "declared_boundary_month": "2021-10",
+    "train_keys_sha256": "2c448ea07a5fb96bb2d6d5718b7577086d150c81d768647b36dff4f213847d90"
+  },
+  "unseen": {
+    "holdout_count": 3892,
+    "positives": 87,
+    "negatives": 3805,
+    "declared_boundary_month": "2021-11",
+    "holdout_keys_sha256": "286acb0d780ea9a24ee4033e4698c1e223150cac71acea5194176214fa6d83ac"
+  },
+  "leakage": {
+    "passed": true,
+    "overlap_count": 0,
+    "checks": [
+      {
+        "check": "disjoint_mutation_keys",
+        "passed": true,
+        "detail": "Overlap count = 0"
+      },
+      {
+        "check": "no_post_cutoff_features_in_X",
+        "passed": true,
+        "detail": "Forbidden columns in training features: []"
+      },
+      {
+        "check": "strict_chronological_boundary",
+        "passed": true,
+        "detail": "cutoff=2021-10, max_train_ym=2021-10, min_holdout_ym=2021-11"
+      },
+      {
+        "check": "non_empty_splits",
+        "passed": true,
+        "detail": "train=16980, holdout=3892"
+      }
+    ]
+  },
+  "omicron_mutations": [
+    {
+      "mutation": "Q493R",
+      "site": 493,
+      "score": 0.9938,
+      "rank": 1,
+      "percentile": 100.0,
+      "top_fraction": 0.0003,
+      "pre_cutoff_count": 260
+    },
+    {
+      "mutation": "Q498R",
+      "site": 498,
+      "score": 0.993,
+      "rank": 2,
+      "percentile": 99.9,
+      "top_fraction": 0.0005,
+      "pre_cutoff_count": 91
+    },
+    {
+      "mutation": "E484A",
+      "site": 484,
+      "score": 0.9923,
+      "rank": 3,
+      "percentile": 99.9,
+      "top_fraction": 0.0008,
+      "pre_cutoff_count": 542
+    },
+    {
+      "mutation": "K417N",
+      "site": 417,
+      "score": 0.991,
+      "rank": 4,
+      "percentile": 99.9,
+      "top_fraction": 0.001,
+      "pre_cutoff_count": 46927
+    },
+    {
+      "mutation": "G446S",
+      "site": 446,
+      "score": 0.9905,
+      "rank": 5,
+      "percentile": 99.9,
+      "top_fraction": 0.0013,
+      "pre_cutoff_count": 460
+    },
+    {
+      "mutation": "F486V",
+      "site": 486,
+      "score": 0.9884,
+      "rank": 8,
+      "percentile": 99.8,
+      "top_fraction": 0.0021,
+      "pre_cutoff_count": 4
+    },
+    {
+      "mutation": "G496S",
+      "site": 496,
+      "score": 0.9844,
+      "rank": 10,
+      "percentile": 99.7,
+      "top_fraction": 0.0026,
+      "pre_cutoff_count": 481
+    },
+    {
+      "mutation": "N440K",
+      "site": 440,
+      "score": 0.9783,
+      "rank": 12,
+      "percentile": 99.7,
+      "top_fraction": 0.0031,
+      "pre_cutoff_count": 9156
+    },
+    {
+      "mutation": "N501Y",
+      "site": 501,
+      "score": 0.9699,
+      "rank": 15,
+      "percentile": 99.6,
+      "top_fraction": 0.0039,
+      "pre_cutoff_count": 1321559
+    },
+    {
+      "mutation": "S477N",
+      "site": 477,
+      "score": 0.9589,
+      "rank": 22,
+      "percentile": 99.4,
+      "top_fraction": 0.0057,
+      "pre_cutoff_count": 72122
+    },
+    {
+      "mutation": "Y505H",
+      "site": 505,
+      "score": 0.9534,
+      "rank": 24,
+      "percentile": 99.4,
+      "top_fraction": 0.0062,
+      "pre_cutoff_count": 134
+    },
+    {
+      "mutation": "D405N",
+      "site": 405,
+      "score": 0.9468,
+      "rank": 25,
+      "percentile": 99.4,
+      "top_fraction": 0.0064,
+      "pre_cutoff_count": 38
+    },
+    {
+      "mutation": "A27S",
+      "site": 27,
+      "score": 0.9465,
+      "rank": 26,
+      "percentile": 99.3,
+      "top_fraction": 0.0067,
+      "pre_cutoff_count": 13394
+    },
+    {
+      "mutation": "L212V",
+      "site": 212,
+      "score": 0.9433,
+      "rank": 27,
+      "percentile": 99.3,
+      "top_fraction": 0.0069,
+      "pre_cutoff_count": 91
+    },
+    {
+      "mutation": "T95I",
+      "site": 95,
+      "score": 0.9008,
+      "rank": 47,
+      "percentile": 98.8,
+      "top_fraction": 0.0121,
+      "pre_cutoff_count": 892255
+    },
+    {
+      "mutation": "L452R",
+      "site": 452,
+      "score": 0.8939,
+      "rank": 50,
+      "percentile": 98.7,
+      "top_fraction": 0.0128,
+      "pre_cutoff_count": 2290205
+    },
+    {
+      "mutation": "R408S",
+      "site": 408,
+      "score": 0.8912,
+      "rank": 51,
+      "percentile": 98.7,
+      "top_fraction": 0.0131,
+      "pre_cutoff_count": 130
+    },
+    {
+      "mutation": "G339D",
+      "site": 339,
+      "score": 0.8851,
+      "rank": 54,
+      "percentile": 98.6,
+      "top_fraction": 0.0139,
+      "pre_cutoff_count": 364
+    },
+    {
+      "mutation": "T376A",
+      "site": 376,
+      "score": 0.8652,
+      "rank": 70,
+      "percentile": 98.2,
+      "top_fraction": 0.018,
+      "pre_cutoff_count": 13
+    },
+    {
+      "mutation": "T478K",
+      "site": 478,
+      "score": 0.8635,
+      "rank": 72,
+      "percentile": 98.2,
+      "top_fraction": 0.0185,
+      "pre_cutoff_count": 2223667
+    },
+    {
+      "mutation": "S373P",
+      "site": 373,
+      "score": 0.8633,
+      "rank": 73,
+      "percentile": 98.1,
+      "top_fraction": 0.0188,
+      "pre_cutoff_count": 280
+    },
+    {
+      "mutation": "S371L",
+      "site": 371,
+      "score": 0.8582,
+      "rank": 78,
+      "percentile": 98.0,
+      "top_fraction": 0.02,
+      "pre_cutoff_count": 1
+    },
+    {
+      "mutation": "T19I",
+      "site": 19,
+      "score": 0.8385,
+      "rank": 92,
+      "percentile": 97.6,
+      "top_fraction": 0.0236,
+      "pre_cutoff_count": 3632
+    },
+    {
+      "mutation": "S375F",
+      "site": 375,
+      "score": 0.8172,
+      "rank": 111,
+      "percentile": 97.1,
+      "top_fraction": 0.0285,
+      "pre_cutoff_count": 203
+    },
+    {
+      "mutation": "S371F",
+      "site": 371,
+      "score": 0.8169,
+      "rank": 112,
+      "percentile": 97.1,
+      "top_fraction": 0.0288,
+      "pre_cutoff_count": 256
+    },
+    {
+      "mutation": "A67V",
+      "site": 67,
+      "score": 0.8151,
+      "rank": 113,
+      "percentile": 97.1,
+      "top_fraction": 0.029,
+      "pre_cutoff_count": 18486
+    },
+    {
+      "mutation": "N679K",
+      "site": 679,
+      "score": 0.7808,
+      "rank": 147,
+      "percentile": 96.2,
+      "top_fraction": 0.0378,
+      "pre_cutoff_count": 5039
+    },
+    {
+      "mutation": "G339H",
+      "site": 339,
+      "score": 0.738,
+      "rank": 188,
+      "percentile": 95.2,
+      "top_fraction": 0.0483,
+      "pre_cutoff_count": 0
+    },
+    {
+      "mutation": "P681H",
+      "site": 681,
+      "score": 0.5205,
+      "rank": 443,
+      "percentile": 88.6,
+      "top_fraction": 0.1138,
+      "pre_cutoff_count": 1249452
+    },
+    {
+      "mutation": "N211I",
+      "site": 211,
+      "score": 0.5064,
+      "rank": 461,
+      "percentile": 88.2,
+      "top_fraction": 0.1184,
+      "pre_cutoff_count": 49
+    },
+    {
+      "mutation": "V213G",
+      "site": 213,
+      "score": 0.4765,
+      "rank": 513,
+      "percentile": 86.8,
+      "top_fraction": 0.1318,
+      "pre_cutoff_count": 60
+    },
+    {
+      "mutation": "G142D",
+      "site": 142,
+      "score": 0.4675,
+      "rank": 525,
+      "percentile": 86.5,
+      "top_fraction": 0.1349,
+      "pre_cutoff_count": 1343374
+    },
+    {
+      "mutation": "H655Y",
+      "site": 655,
+      "score": 0.0419,
+      "rank": 1407,
+      "percentile": 63.8,
+      "top_fraction": 0.3615,
+      "pre_cutoff_count": 119354
+    },
+    {
+      "mutation": "D614G",
+      "site": 614,
+      "score": 0.0198,
+      "rank": 1493,
+      "percentile": 61.6,
+      "top_fraction": 0.3836,
+      "pre_cutoff_count": 4736208
+    },
+    {
+      "mutation": "T547K",
+      "site": 547,
+      "score": 0.009,
+      "rank": 1692,
+      "percentile": 56.5,
+      "top_fraction": 0.4347,
+      "pre_cutoff_count": 567
+    },
+    {
+      "mutation": "D796Y",
+      "site": 796,
+      "score": 0.0062,
+      "rank": 1843,
+      "percentile": 52.6,
+      "top_fraction": 0.4735,
+      "pre_cutoff_count": 3807
+    },
+    {
+      "mutation": "L981F",
+      "site": 981,
+      "score": 0.0061,
+      "rank": 1856,
+      "percentile": 52.3,
+      "top_fraction": 0.4769,
+      "pre_cutoff_count": 35
+    },
+    {
+      "mutation": "Q954H",
+      "site": 954,
+      "score": 0.0031,
+      "rank": 2264,
+      "percentile": 41.8,
+      "top_fraction": 0.5817,
+      "pre_cutoff_count": 18
+    },
+    {
+      "mutation": "N764K",
+      "site": 764,
+      "score": 0.0026,
+      "rank": 2419,
+      "percentile": 37.8,
+      "top_fraction": 0.6215,
+      "pre_cutoff_count": 363
+    },
+    {
+      "mutation": "N969K",
+      "site": 969,
+      "score": 0.0026,
+      "rank": 2425,
+      "percentile": 37.7,
+      "top_fraction": 0.6231,
+      "pre_cutoff_count": 55
+    },
+    {
+      "mutation": "N856K",
+      "site": 856,
+      "score": 0.0017,
+      "rank": 2827,
+      "percentile": 27.4,
+      "top_fraction": 0.7264,
+      "pre_cutoff_count": 53
+    }
+  ],
+  "summary": {
+    "omicron_count": 41,
+    "within_top_10pct": 28,
+    "within_top_15pct": 32,
+    "within_top_20pct": 32,
+    "expected_by_chance_top_10pct": 4.1,
+    "expected_by_chance_top_20pct": 8.2,
+    "median_percentile": 98.1,
+    "seen_before_cutoff": 40
+  }
+}

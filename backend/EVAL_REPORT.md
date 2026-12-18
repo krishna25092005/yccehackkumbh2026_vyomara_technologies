@@ -1,6 +1,6 @@
 # EVAL_REPORT — PATHOSCOPE (MED-02)
 
-**Generated:** `2026-12-18T17:53:59.461936+00:00`  
+**Generated:** `2026-12-18T18:13:08.426802+00:00`  
 **Temporal Cutoff Date (Strict Holdout Boundary):** `2021-10-31`  
 **Protein Language Model:** `facebook/esm2_t6_8M_UR50D` (GPU-accelerated masked-marginal LLR + contextual embeddings)  
 **Feature Count:** `40` strictly pre-cutoff / sequence-intrinsic features  
