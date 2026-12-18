@@ -64,6 +64,7 @@ from app.schemas.api import (
     AnalyzeFastaTextRequest,
     ChatMessageCreateRequest,
     NewPathogenRequest,
+    ScenarioCompareRequest,
     ChatReactionRequest,
     ChatRoomCreateRequest,
     DiffDockRequest,
@@ -72,7 +73,9 @@ from app.schemas.api import (
     SimulationRequest,
     WhatIfSimulationRequest,
 )
+from app.simulation.conditions import MODELLING_DISCLAIMER, list_conditions
 from app.simulation.ode_simulator import SimulationParams, run_coupled_ode_simulation
+from app.simulation.scenarios import compare_scenarios, list_pathogen_profiles
 from app.tropism.receptor_mapper import (
     compute_organ_tropism_map,
     load_organ_receptor_table,
@@ -1025,5 +1028,64 @@ def identify_new_pathogen(payload: NewPathogenRequest) -> Any:
         )
     except Exception:  # noqa: BLE001 - the audit trail must never break the answer
         logger.warning("Could not record the pathogen identification audit entry", exc_info=True)
+
+    return result
+
+
+@router.get("/simulation/conditions", tags=["Simulation Lab"])
+def get_simulation_conditions() -> Any:
+    """The host, comorbidity, environment and treatment conditions a run can carry.
+
+    Each condition states what it does to the model and why, with the
+    literature its direction comes from, so a scenario can be read rather
+    than taken on trust.
+    """
+    return {
+        "categories": list_conditions(),
+        "pathogens": list_pathogen_profiles(),
+        "disclaimer": MODELLING_DISCLAIMER,
+    }
+
+
+@router.post("/simulation/compare", tags=["Simulation Lab"])
+def compare_simulation_scenarios(
+    payload: ScenarioCompareRequest,
+    user: Annotated[AuthenticatedUser | None, Depends(get_optional_user)] = None,
+) -> Any:
+    """Run one pathogen under several conditions and report how the course differs.
+
+    The same pathogen is solved once per scenario against a baseline host, so
+    the comparison isolates the conditions: anything that differs between two
+    scenarios is the conditions, not the pathogen or the parameters.
+    """
+    try:
+        result = compare_scenarios(
+            pathogen_profile=payload.pathogen_profile,
+            scenarios=[s.model_dump() for s in payload.scenarios],
+            horizon_hours=payload.horizon_hours,
+            antibody_escape=payload.antibody_escape,
+            viability_factor=payload.viability_factor,
+        )
+    except (RuntimeError, ValueError) as exc:
+        logger.exception("Scenario comparison failed")
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+    if result.get("status") != "ok":
+        return result
+
+    actor = (user.email or user.user_id) if user else "researcher"
+    try:
+        get_repository().record_audit(
+            event_type="scenario_comparison_run",
+            actor=actor,
+            detail={
+                "pathogen_profile": payload.pathogen_profile,
+                "scenario_count": len(result.get("scenarios", [])),
+                "condition_sets": [s.get("condition_ids") for s in result.get("scenarios", [])],
+                "dominant_organs": [s.get("dominant_organ") for s in result.get("scenarios", [])],
+            },
+        )
+    except Exception:  # noqa: BLE001 - the audit trail must never break the answer
+        logger.warning("Could not record scenario comparison audit entry", exc_info=True)
 
     return result

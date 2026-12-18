@@ -52,6 +52,50 @@ PATHOGEN_RECEPTOR_WEIGHTS: dict[str, dict[str, float]] = {
         "FURIN": 0.15,
         "CTSB": 0.15,
     },
+    # Profiles below use the entry receptors documented for each pathogen in
+    # pathogen_reference_catalog.json, which names a source per entry. Only
+    # pathogens whose receptors appear in organ_receptor_expression.csv can be
+    # listed: without measured expression there is nothing to map tropism onto.
+    # The split of weight between a primary and its accessory receptors is a
+    # modelling choice, as it is for the profiles above.
+    "sars_cov_1_spike": {
+        "ACE2": 0.55,
+        "TMPRSS2": 0.25,
+        "CTSL": 0.20,  # No polybasic furin site, so cathepsin entry carries more weight
+    },
+    "mers_cov_spike": {
+        "DPP4": 0.55,
+        "TMPRSS2": 0.25,
+        "CTSL": 0.20,
+    },
+    "hendra": {
+        "EFNB2": 0.55,
+        "EFNB3": 0.30,
+        "FURIN": 0.15,
+    },
+    "hiv_1": {
+        "CD4": 0.50,
+        "CCR5": 0.35,  # R5-tropic entry, the usual transmitted/founder phenotype
+        "CXCR4": 0.15,  # X4 coreceptor use, typically later in infection
+    },
+    "enterovirus_d68": {
+        "ST6GAL1": 0.70,
+        "ST3GAL4": 0.30,
+    },
+}
+
+# Which catalogue pathogen each simulation profile stands for, so the two
+# halves of the app agree on what is being simulated.
+PROFILE_TO_CATALOG_ID: dict[str, str] = {
+    "sars_cov_2_spike": "sars_cov_2",
+    "sars_cov_1_spike": "sars_cov_1",
+    "mers_cov_spike": "mers_cov",
+    "influenza": "influenza_a_h1n1",
+    "nipah": "nipah",
+    "hendra": "hendra",
+    "lassa": "lassa",
+    "hiv_1": "hiv_1",
+    "enterovirus_d68": "enterovirus_d68",
 }
 
 # Standardized 3D anatomical coordinates for Three.js / React Three Fiber human digital twin

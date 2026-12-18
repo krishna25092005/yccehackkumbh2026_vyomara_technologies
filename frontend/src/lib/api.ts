@@ -718,6 +718,7 @@ export interface PredictedOrgan {
 }
 
 export interface PathogenIdentifyResponse {
+  identification_id?: string;
   status: 'ok' | 'no_confident_match' | 'insufficient_input';
   message: string;
   query_name: string | null;
@@ -727,6 +728,20 @@ export interface PathogenIdentifyResponse {
   organ_prediction: PredictedOrgan[];
   prediction_basis?: Array<{ id: string; name: string; confidence: number }>;
   disclaimer: string;
+}
+
+export interface PathogenHistoryEntry {
+  id: string;
+  actor: string;
+  query_name: string | null;
+  status: 'ok' | 'no_confident_match' | 'insufficient_input' | string | null;
+  top_match: string | null;
+  top_confidence: number | null;
+  trait_coverage: number | null;
+  traits_supplied: string[];
+  input: NewPathogenInput | null;
+  result: PathogenIdentifyResponse | null;
+  created_at: string;
 }
 
 export interface PathogenReferenceResponse {
@@ -744,6 +759,17 @@ export async function fetchPathogenReference(): Promise<PathogenReferenceRespons
   return requestJson<PathogenReferenceResponse>('/pathogens/reference', undefined, 25000);
 }
 
+/** Persisted pathogen identification runs (newest first). */
+export async function fetchPathogenHistory(
+  limit = 20,
+): Promise<{ count: number; runs: PathogenHistoryEntry[] }> {
+  return requestJson<{ count: number; runs: PathogenHistoryEntry[] }>(
+    `/pathogens/history?limit=${limit}`,
+    undefined,
+    25000,
+  );
+}
+
 /** Match a described pathogen and predict the organs it may target. */
 export async function identifyNewPathogen(
   input: NewPathogenInput,
@@ -757,5 +783,113 @@ export async function identifyNewPathogen(
       body: JSON.stringify({ ...input, top_n: topN }),
     },
     40000,
+  );
+}
+
+/* ---------------------------------------------------------------- *
+ * Scenario comparison: one pathogen across host and environmental
+ * conditions. The condition multipliers are modelling assumptions,
+ * which is why every response carries a disclaimer the UI must show.
+ * ---------------------------------------------------------------- */
+
+export type SimCondition = {
+  id: string;
+  label: string;
+  category: string;
+  summary: string;
+  rationale: string;
+  source: string;
+  param_multipliers: Record<string, number>;
+  organ_entry_multipliers: Record<string, number>;
+  is_baseline: boolean;
+};
+
+export type SimConditionCategory = {
+  category: string;
+  label: string;
+  help: string;
+  baseline_id: string | null;
+  conditions: SimCondition[];
+};
+
+export type SimPathogenProfile = {
+  profile: string;
+  catalog_id: string | null;
+  receptors: string[];
+  receptor_weights: Record<string, number>;
+  reason?: string;
+};
+
+export type SimConditionsResponse = {
+  categories: SimConditionCategory[];
+  pathogens: { simulatable: SimPathogenProfile[]; excluded: SimPathogenProfile[] };
+  disclaimer: string;
+};
+
+export type ScenarioOrganMetric = {
+  peak_load: number;
+  time_to_peak_hours: number;
+  auc_load: number;
+  final_load: number;
+  max_infected_pct: number;
+  tropism_entry_index: number;
+  organ_burden_share_pct: number;
+};
+
+export type ScenarioResult = {
+  label: string;
+  is_baseline: boolean;
+  condition_ids: string[];
+  condition_labels: string[];
+  applied_param_factors: Record<string, number>;
+  applied_organ_entry_factors: Record<string, number>;
+  effective_parameters: Record<string, number>;
+  entry_index_by_organ: Record<string, number>;
+  organ_metrics: Record<string, ScenarioOrganMetric>;
+  total_systemic_auc: number;
+  dominant_organ: string;
+  time_hours: number[];
+  immune_pressure: number[];
+  organ_load_curves: Record<string, number[]>;
+  vs_baseline?: {
+    total_auc_ratio: number;
+    total_auc_delta_pct: number;
+    verdict: string;
+    organs: Record<string, { auc_ratio: number; peak_delta_pct: number }>;
+  };
+};
+
+export type ScenarioCompareResponse = {
+  status: string;
+  message?: string;
+  simulatable?: string[];
+  pathogen_profile: string;
+  catalog_id: string | null;
+  horizon_hours: number;
+  organs: string[];
+  baseline_condition_ids: string[];
+  scenarios: ScenarioResult[];
+  tropism_shift: { label: string; dominant_organ: string; baseline_dominant_organ: string }[];
+  warnings: string[];
+  disclaimer: string;
+};
+
+export function fetchSimulationConditions(): Promise<SimConditionsResponse> {
+  return requestJson<SimConditionsResponse>('/simulation/conditions', undefined, 20000);
+}
+
+export function compareScenarios(body: {
+  pathogen_profile: string;
+  scenarios: { label?: string; condition_ids: string[] }[];
+  horizon_hours?: number;
+}): Promise<ScenarioCompareResponse> {
+  return requestJson<ScenarioCompareResponse>(
+    '/simulation/compare',
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    },
+    60000,
   );
 }

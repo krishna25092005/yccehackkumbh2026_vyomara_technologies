@@ -174,3 +174,32 @@ class NewPathogenRequest(BaseModel):
     incubation_days: float | None = Field(default=None, gt=0, le=3650)
     case_fatality_pct: float | None = Field(default=None, ge=0, le=100)
     top_n: int = Field(default=5, ge=1, le=20)
+
+
+class ScenarioSpec(BaseModel):
+    """One named set of conditions to run the pathogen under."""
+
+    label: str | None = Field(default=None, max_length=80, description="Shown on the comparison.")
+    condition_ids: list[str] = Field(
+        default_factory=list,
+        max_length=12,
+        description="Condition ids from /simulation/conditions, combined multiplicatively.",
+    )
+
+
+class ScenarioCompareRequest(BaseModel):
+    """Run one pathogen across several host and environmental conditions.
+
+    A baseline scenario is always added by the server, so the caller does not
+    have to remember to ask for one and every delta has a stated reference.
+    """
+
+    pathogen_profile: str = Field(
+        default="sars_cov_2_spike",
+        max_length=40,
+        description="A profile from /simulation/pathogens.",
+    )
+    scenarios: list[ScenarioSpec] = Field(default_factory=list, max_length=6)
+    horizon_hours: float = Field(default=168.0, ge=24.0, le=720.0)
+    antibody_escape: float = Field(default=0.20, ge=0.0, le=0.95)
+    viability_factor: float = Field(default=0.95, ge=0.0, le=1.2)
