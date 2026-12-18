@@ -2,6 +2,7 @@ import { useEffect, useMemo } from "react";
 import { useGLTF, useTexture } from "@react-three/drei";
 import { useThree, type ThreeEvent } from "@react-three/fiber";
 import * as THREE from "three";
+import { IMPACT_RED, type OrganImpactMap } from "@/lib/organImpact";
 import type { OrganId } from "@/types/opas";
 import type { AnatomyLevel } from "./manifest";
 import { makeTissueMaterial, type SkinMaps } from "./tissueMaterial";
@@ -12,8 +13,12 @@ interface Props {
   opacity: number; // 0..1
   /** Show just this organ's parts and hide the rest of the layer. */
   onlyOrgan: OrganId | null;
+  /** How affected each organ is; its parts are tinted red by that much. */
+  impact?: OrganImpactMap;
   onPick?: (organ: OrganId) => void;
 }
+
+const RED = new THREE.Color(IMPACT_RED);
 
 // See-through layers are painted from the inside out, so the skin always lies over the muscles.
 const DRAW_ORDER: Record<string, number> = {
@@ -40,7 +45,7 @@ export function SkinLayer(props: Props) {
 }
 
 export function AnatomicalLayer({
-  level, url, opacity, onlyOrgan, onPick, skinMaps,
+  level, url, opacity, onlyOrgan, impact, onPick, skinMaps,
 }: Props & { skinMaps?: SkinMaps }) {
   const { scene } = useGLTF(url, "/draco/");
   const invalidate = useThree((s) => s.invalidate);
@@ -67,6 +72,24 @@ export function AnatomicalLayer({
   }, [scene, level, skinMaps]);
 
   useEffect(() => () => parts.forEach((p) => p.material.dispose()), [parts]);
+
+  // Paint the organs the pathogen reaches red, and put the rest back to their own colour.
+  useEffect(() => {
+    for (const { material, organ } of parts) {
+      const base = material.userData.baseColor as THREE.Color | undefined;
+      if (!base) continue;
+      const tint = organ && impact ? impact[organ].tint : 0;
+      material.color.copy(base);
+      if (tint > 0) {
+        material.color.lerp(RED, 0.62 * tint);
+        material.emissive.copy(RED);
+        material.emissiveIntensity = 0.32 * tint;
+      } else {
+        material.emissiveIntensity = 0;
+      }
+    }
+    invalidate();
+  }, [parts, impact, invalidate]);
 
   useEffect(() => {
     for (const { mesh, material, organ } of parts) {

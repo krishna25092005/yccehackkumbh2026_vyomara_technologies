@@ -110,6 +110,8 @@ export function makeTissueMaterial(
   const base = source as THREE.MeshPhysicalMaterial;
   material.name = source.name;
   if (base.color) material.color.copy(base.color);
+  // Kept so an organ can be tinted towards red and put back to its own colour afterwards.
+  material.userData.baseColor = material.color.clone();
   material.roughness = base.roughness ?? 0.5;
   material.metalness = 0;
   material.clearcoat = base.clearcoat ?? 0;

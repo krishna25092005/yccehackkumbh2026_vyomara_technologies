@@ -2,6 +2,7 @@ import { Component, Suspense, useEffect, useRef, useState, type ReactNode } from
 import { Canvas } from "@react-three/fiber";
 import { useProgress } from "@react-three/drei";
 import { Minus, Plus, RotateCcw, RotateCw } from "lucide-react";
+import { IMPACT_RED, ORGAN_IDS, impactLabel, useOrganImpact } from "@/lib/organImpact";
 import { ORGAN_PROFILES } from "@/lib/referenceData";
 import { useOpasStore } from "@/store/useOpasStore";
 import type { LevelId, OrganId } from "@/types/opas";
@@ -93,6 +94,12 @@ export default function HumanTwinCanvas({ mode = "full", organ: fixedOrgan, bust
   const turning = full ? spin : onScreen && !reducedMotion; // the preview rests while scrolled away
 
   const organ = mode === "organ" ? (fixedOrgan ?? null) : full && organOnly ? selectedOrgan : null;
+  // Which compartments this pathogen reaches. The landing-page preview has no
+  // pathogen context, so it stays untinted and skips the solve.
+  const impact = useOrganImpact(mode !== "preview");
+  const affectedNames = ORGAN_IDS.filter((id) => impact[id].level !== "none").map(
+    (id) => ORGAN_PROFILES.find((o) => o.id === id)?.name ?? id,
+  );
   const organName = ORGAN_PROFILES.find((o) => o.id === selectedOrgan)?.name;
   const skin = layers.find((l) => l.id === "level1");
   const solidSkin = Boolean(skin?.visible && skin.opacity >= 100);
@@ -144,6 +151,7 @@ export default function HumanTwinCanvas({ mode = "full", organ: fixedOrgan, bust
                   url={level.urls[quality]}
                   opacity={opacity}
                   onlyOrgan={organ && level.id !== "level1" ? organ : null}
+                  impact={mode === "preview" ? undefined : impact}
                   onPick={full && !organ ? isolateOrgan : undefined}
                 />
               </Suspense>
@@ -152,23 +160,44 @@ export default function HumanTwinCanvas({ mode = "full", organ: fixedOrgan, bust
         })}
       </Canvas>
 
+      {/* The small fixed-organ preview carries no controls, so it says in words what the red means. */}
+      {mode === "organ" && organ && impact[organ].level !== "none" && (
+        <span
+          className="pointer-events-none absolute left-2 top-2 rounded-full px-2 py-0.5 text-[11px] font-semibold text-white shadow-sm"
+          style={{ backgroundColor: IMPACT_RED }}
+        >
+          {impactLabel(impact[organ].level)}
+        </span>
+      )}
+
       {full && (
         <>
           <div className="no-scrollbar absolute inset-x-3 top-3 flex flex-nowrap items-center gap-1.5 overflow-x-auto sm:flex-wrap sm:overflow-visible">
             <button type="button" aria-pressed={!organ} className={organ ? off : on} onClick={showWholeBody}>
               Whole body
             </button>
-            {ORGAN_PROFILES.map((o) => (
-              <button
-                key={o.id}
-                type="button"
-                aria-pressed={organ === o.id}
-                className={organ === o.id ? on : off}
-                onClick={() => isolateOrgan(o.id)}
-              >
-                {o.name}
-              </button>
-            ))}
+            {ORGAN_PROFILES.map((o) => {
+              const hit = impact[o.id].level !== "none";
+              return (
+                <button
+                  key={o.id}
+                  type="button"
+                  aria-pressed={organ === o.id}
+                  aria-label={hit ? `${o.name}, ${impactLabel(impact[o.id].level).toLowerCase()}` : o.name}
+                  className={`${organ === o.id ? on : off} inline-flex items-center gap-1.5`}
+                  onClick={() => isolateOrgan(o.id)}
+                >
+                  {hit && (
+                    <span
+                      aria-hidden
+                      className="h-1.5 w-1.5 shrink-0 rounded-full"
+                      style={{ backgroundColor: IMPACT_RED }}
+                    />
+                  )}
+                  {o.name}
+                </button>
+              );
+            })}
             {organ && (
               <label className="ml-auto flex cursor-pointer items-center gap-2 rounded-full bg-white px-3 py-1.5 text-xs font-medium text-ink">
                 <input
@@ -187,8 +216,10 @@ export default function HumanTwinCanvas({ mode = "full", organ: fixedOrgan, bust
               {failed.length > 0
                 ? `Could not load: ${failed.join(", ")}.`
                 : organ
-                  ? `Showing ${organName} only`
-                  : "Drag to turn. Click an organ to see it alone."}
+                  ? `Showing ${organName} only, ${impactLabel(impact[organ].level).toLowerCase()} (peak load ${impact[organ].load.toFixed(2)})`
+                  : affectedNames.length > 0
+                    ? `Red marks where this pathogen spreads: ${affectedNames.join(", ")}.`
+                    : "Drag to turn. Click an organ to see it alone."}
             </p>
             <div
               role="toolbar"
