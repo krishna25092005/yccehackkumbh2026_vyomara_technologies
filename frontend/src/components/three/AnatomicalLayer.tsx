@@ -42,6 +42,40 @@ export function SkinLayer(props: Props) {
   return <AnatomicalLayer {...props} skinMaps={maps} />;
 }
 
+function makeYellowOutlineMaterial(): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    transparent: true,
+    depthTest: false,
+    depthWrite: false,
+    side: THREE.FrontSide,
+    uniforms: {
+      uStrength: { value: 0 },
+    },
+    vertexShader: /* glsl */ `
+      varying vec3 vViewNorm;
+      varying vec3 vViewPos;
+      void main() {
+        vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+        vViewPos = -mvPosition.xyz;
+        vViewNorm = normalize(normalMatrix * normal);
+        gl_Position = projectionMatrix * mvPosition;
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform float uStrength;
+      varying vec3 vViewNorm;
+      varying vec3 vViewPos;
+      void main() {
+        float fresnel = 1.0 - abs(dot(normalize(vViewNorm), normalize(vViewPos)));
+        float border = smoothstep(0.46, 0.76, fresnel);
+        float alpha = border * clamp(0.55 + uStrength * 0.45, 0.0, 1.0);
+        if (alpha < 0.04) discard;
+        gl_FragColor = vec4(1.0, 0.88, 0.12, alpha);
+      }
+    `,
+  });
+}
+
 export function AnatomicalLayer({
   level, url, opacity, onlyOrgan, impact, onPick, skinMaps,
 }: Props & { skinMaps?: SkinMaps }) {
@@ -52,7 +86,13 @@ export function AnatomicalLayer({
   const { root, parts } = useMemo(() => {
     const root = scene.clone(true);
     const compartments = new Map(level.nodes.map((n) => [n.name, n.compartment]));
-    const parts: { mesh: THREE.Mesh; material: THREE.MeshPhysicalMaterial; organ: OrganId | null }[] = [];
+    const parts: {
+      mesh: THREE.Mesh;
+      material: THREE.MeshPhysicalMaterial;
+      outlineMesh: THREE.Mesh | null;
+      outlineMat: THREE.ShaderMaterial | null;
+      organ: OrganId | null;
+    }[] = [];
     root.traverse((child) => {
       const mesh = child as THREE.Mesh;
       if (!mesh.isMesh) return;
@@ -64,22 +104,46 @@ export function AnatomicalLayer({
       mesh.renderOrder = DRAW_ORDER[level.id] ?? 0;
       mesh.userData.organ = organ;
       if (!organ) mesh.raycast = () => {}; // skin, bones, muscles and vessels never block picking
-      parts.push({ mesh, material, organ });
+
+      let outlineMesh: THREE.Mesh | null = null;
+      let outlineMat: THREE.ShaderMaterial | null = null;
+      if (organ) {
+        outlineMat = makeYellowOutlineMaterial();
+        outlineMesh = new THREE.Mesh(mesh.geometry, outlineMat);
+        outlineMesh.renderOrder = 999; // draw yellow border above every anatomical layer
+        outlineMesh.visible = false;
+        outlineMesh.raycast = () => {};
+        mesh.add(outlineMesh);
+      }
+      parts.push({ mesh, material, outlineMesh, outlineMat, organ });
     });
     return { root, parts };
   }, [scene, level, skinMaps]);
 
-  useEffect(() => () => parts.forEach((p) => p.material.dispose()), [parts]);
+  useEffect(
+    () => () => {
+      parts.forEach((p) => {
+        p.material.dispose();
+        p.outlineMat?.dispose();
+      });
+    },
+    [parts],
+  );
 
   // Light up the organs the pathogen reaches, and let the rest go quiet again.
   useEffect(() => {
     const anyHit = Boolean(impact) && ORGAN_IDS.some((id) => impact![id].tint > 0);
-    for (const { material, organ } of parts) {
+    for (const { material, outlineMesh, outlineMat, organ } of parts) {
       const strength = material.userData.impact as { value: number } | undefined;
       const colour = material.userData.impactColor as { value: THREE.Color } | undefined;
       const quiet = material.userData.quiet as { value: number } | undefined;
-      if (!strength || !colour || !quiet) continue; // the skin carries no organ, so it never lights up
       const hit = organ && impact ? impact[organ] : null;
+      if (outlineMesh && outlineMat) {
+        const affected = Boolean(hit && hit.tint > 0);
+        outlineMesh.visible = affected;
+        outlineMat.uniforms.uStrength.value = hit ? hit.tint : 0;
+      }
+      if (!strength || !colour || !quiet) continue; // the skin carries no organ, so it never lights up
       strength.value = hit ? hit.tint : 0;
       // Greying only helps next to the organs that are lit; on its own an
       // organ keeps its real colour and the caption says whether it is affected.

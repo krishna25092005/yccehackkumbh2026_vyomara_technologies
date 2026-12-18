@@ -158,10 +158,13 @@ export function makeTissueMaterial(
           float qLum = dot(outgoingLight, vec3(.299,.587,.114));
           outgoingLight = mix(outgoingLight, vec3(qLum)*.96, uQuiet);
         }
-        // An affected organ burns through its own colour and is rimmed with light.
+        // An affected organ burns through its own colour and gets a crisp yellow border.
         if (uImpact > 0.001) {
-          float iRim = pow(1. - abs(dot(normalize(vNormal), normalize(vViewPosition))), 1.5);
-          outgoingLight = outgoingLight*(1. - uImpact*.72) + uImpactColor*uImpact*(.62 + iRim*1.7);
+          float fresnel = 1. - abs(dot(normalize(vNormal), normalize(vViewPosition)));
+          float iRim = pow(fresnel, 1.5);
+          float yBorder = smoothstep(.50, .80, fresnel);
+          outgoingLight = outgoingLight*(1. - uImpact*.72) + uImpactColor*uImpact*(.58 + iRim*1.2);
+          outgoingLight = mix(outgoingLight, vec3(1., .88, .12), yBorder * clamp(uImpact * 1.4, 0., 1.));
         }
         #include <opaque_fragment>`
       );
