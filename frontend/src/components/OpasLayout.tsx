@@ -286,7 +286,7 @@ export function OpasLayout() {
           </nav>
         </header>
 
-        <main className={cn('mx-auto w-full min-w-0 px-3 pb-10 pt-2 min-[380px]:px-4 sm:px-6 lg:pl-3', wide ? 'max-w-[1600px]' : 'max-w-6xl')}>
+        <main className={cn('mx-auto w-full min-w-0 px-3 pb-24 pt-2 min-[380px]:px-4 sm:px-6 sm:pb-20 lg:pl-3', wide ? 'max-w-[1600px]' : 'max-w-6xl')}>
           <Suspense fallback={<PageSkeleton />}>
             <Outlet />
           </Suspense>

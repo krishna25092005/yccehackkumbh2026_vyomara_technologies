@@ -545,11 +545,11 @@ export function OpasAssistant() {
           type="button"
           onClick={() => setOpen(true)}
           aria-label="Open OPaS AI Assistant"
-          className="notranslate inline-flex items-center gap-2 rounded-full bg-brand-gradient px-4 py-3 text-xs font-semibold text-white shadow-[0_12px_30px_-8px_rgba(52,91,214,0.65)] transition hover:scale-[1.02] active:scale-[0.98]"
+          className="notranslate inline-flex items-center gap-2 rounded-full bg-brand-gradient p-3.5 text-xs font-semibold text-white shadow-[0_12px_30px_-8px_rgba(52,91,214,0.65)] transition hover:scale-[1.02] active:scale-[0.98] sm:px-4 sm:py-3"
           translate="no"
         >
-          <Bot className="h-4 w-4" aria-hidden />
-          <span>OPaS AI</span>
+          <Bot className="h-5 w-5 sm:h-4 sm:w-4" aria-hidden />
+          <span className="hidden sm:inline">OPaS AI</span>
         </button>
       )}
     </div>

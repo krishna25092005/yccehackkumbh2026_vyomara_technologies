@@ -249,7 +249,7 @@ export default function HumanTwinCanvas({ mode = "full", organ: fixedOrgan, bust
                   className="h-3.5 w-3.5 accent-brand-600"
                 />
                 <RotateCw className="h-4 w-4" aria-hidden />
-                <span className="hidden min-[480px]:inline">Animate</span>
+                <span>Animate</span>
               </label>
               <button type="button" aria-label="Zoom out" onClick={() => rig.current?.zoom(1.3)} className={off}>
                 <Minus className="h-3.5 w-3.5" />
