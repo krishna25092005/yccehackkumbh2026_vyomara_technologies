@@ -43,7 +43,6 @@ import {
 } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { computeSequenceStats, useDashboardBackend } from '@/lib/dashboardData';
-import { solveCoupledOrganOde } from '@/lib/odeEngine';
 import { ORGAN_PROFILES, type AnatomyPreset } from '@/lib/referenceData';
 import { useOpasStore } from '@/store/useOpasStore';
 import type { OrganId } from '@/types/opas';
@@ -154,8 +153,6 @@ export default function Dashboard() {
     isolateOrgan,
     affinityMult,
     neutralization,
-    abTiter,
-    spilloverMult,
     backendOde,
     backendOnline,
     backendLabel,
@@ -167,19 +164,15 @@ export default function Dashboard() {
   const decoyCount = mutations.filter((m) => m.tier === 'DECOY').length;
   const activeOrgan = ORGAN_PROFILES.find((o) => o.id === selectedOrgan) ?? ORGAN_PROFILES[1];
 
-  const localOde = useMemo(
-    () =>
-      solveCoupledOrganOde({
-        affinityMult,
-        neutralization,
-        abTiter,
-        spilloverMult,
-        escapeFactor: selectedMutation ? selectedMutation.escapeProbability * 0.85 : 0.4,
-        viabilityFactor: selectedMutation ? selectedMutation.viabilityScore : 0.85,
-      }),
-    [affinityMult, neutralization, abTiter, spilloverMult, selectedMutation],
-  );
-  const odeResult = backendOde ?? localOde;
+  const EMPTY_ODE = {
+    series: [],
+    summary: {
+      peaks: { nasal: 0, lung: 0, gut: 0, cns: 0, liver: 0 },
+      aucs: { nasal: 0, lung: 0, gut: 0, cns: 0, liver: 0 },
+      timeToPeakHours: { nasal: 0, lung: 0, gut: 0, cns: 0, liver: 0 },
+    },
+  };
+  const odeResult = backendOde ?? EMPTY_ODE;
   const peaks = odeResult.summary.peaks;
   const maxPeak = Math.max(...Object.values(peaks), 1e-6);
 

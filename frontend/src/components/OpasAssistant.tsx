@@ -3,7 +3,6 @@ import { useLocation } from 'react-router-dom';
 import { Bot, Loader2, Send, Sparkles, Trash2, X } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { askOpasAssistant, fetchAssistantStatus, type AssistantTurn } from '@/lib/api';
-import { solveCoupledOrganOde } from '@/lib/odeEngine';
 import { getLanguageMeta } from '@/lib/translate';
 import { useOpasStore } from '@/store/useOpasStore';
 
@@ -191,34 +190,22 @@ export function OpasAssistant() {
     [mutations, selectedMutationId],
   );
 
-  const odeSummary = useMemo(() => {
-    if (backendOde?.summary) return backendOde.summary;
-    const local = solveCoupledOrganOde({
-      affinityMult,
-      neutralization,
-      abTiter,
-      spilloverMult,
-      escapeFactor: selectedMutation ? selectedMutation.escapeProbability * 0.65 : 0.25,
-      viabilityFactor: selectedMutation ? selectedMutation.viabilityScore : 0.85,
-    });
-    return local.summary;
-  }, [backendOde, affinityMult, neutralization, abTiter, spilloverMult, selectedMutation]);
+  const odeSummary = backendOde?.summary ?? null;
 
   const sessionContext = useMemo(() => {
     const threats = mutations.filter((m) => m.tier === 'THREAT');
     const decoys = mutations.filter((m) => m.tier === 'DECOY');
     const uncertain = mutations.filter((m) => m.tier === 'UNCERTAIN');
 
-    const peakEntries = Object.entries(odeSummary.peaks) as Array<[string, number]>;
-    const dominantOrgan = peakEntries.reduce(
-      (best, cur) => (cur[1] > best[1] ? cur : best),
-      peakEntries[0] ?? ['lung', 0],
-    )[0];
+    const peakEntries = odeSummary ? (Object.entries(odeSummary.peaks) as Array<[string, number]>) : [];
+    const dominantOrgan = peakEntries.length
+      ? peakEntries.reduce((best, cur) => (cur[1] > best[1] ? cur : best), peakEntries[0])[0]
+      : null;
 
     return {
       current_page: ROUTE_LABELS[location.pathname] ?? location.pathname,
       route: location.pathname,
-      backend_status: backendOnline ? backendLabel : 'Local Fallback Mode',
+      backend_status: backendOnline ? backendLabel : 'Backend Offline',
       pathogen_mode: pathogenMode,
       temporal_cutoff_date: cutoffDate,
       last_fasta_job_id: lastJobId,
@@ -265,7 +252,7 @@ export function OpasAssistant() {
         evidence_timeline: evidenceTimelineYear,
       },
       ode_simulation: {
-        source: backendOde ? 'FastAPI ODE Solver' : 'Local RK4 Engine',
+        source: backendOde ? 'FastAPI ODE Solver' : 'Pending Backend ODE',
         parameters: {
           affinity_multiplier: affinityMult,
           neutralization_rate: neutralization,
@@ -274,9 +261,9 @@ export function OpasAssistant() {
           scrub_hour: scrubHour,
         },
         dominant_organ: dominantOrgan,
-        peak_loads: odeSummary.peaks,
-        aucs: odeSummary.aucs,
-        time_to_peak_hours: odeSummary.timeToPeakHours,
+        peak_loads: odeSummary?.peaks ?? null,
+        aucs: odeSummary?.aucs ?? null,
+        time_to_peak_hours: odeSummary?.timeToPeakHours ?? null,
       },
       organ_tropism_reference: backendTropism?.organs ?? null,
       conserved_targets: backendTargets ? backendTargets.slice(0, 5) : null,
@@ -308,19 +295,21 @@ export function OpasAssistant() {
 
   const quickPrompts = useMemo(() => {
     const organLabel = selectedOrgan.toUpperCase();
+    const organPeak = odeSummary?.peaks[selectedOrgan];
+    const peakText = organPeak != null ? organPeak.toFixed(2) : 'at its current level';
     if (selectedMutation) {
       return [
         `Explain ${selectedMutation.mutationCode} escape (${selectedMutation.escapeProbability}) & viability (${selectedMutation.viabilityScore})`,
-        `Why is ${organLabel} peak load ${odeSummary.peaks[selectedOrgan]} in this run?`,
+        `Why is ${organLabel} peak load ${peakText} in this run?`,
         'Which conserved targets remain viable here?',
       ];
     }
     return [
-      `Why is ${organLabel} peak load ${odeSummary.peaks[selectedOrgan]} in this run?`,
+      `Why is ${organLabel} peak load ${peakText} in this run?`,
       'How do I interpret escape vs viability in OPaS?',
       'What does the 2021-10-31 temporal cutoff prevent?',
     ];
-  }, [selectedMutation, selectedOrgan, odeSummary.peaks]);
+  }, [selectedMutation, selectedOrgan, odeSummary]);
 
   async function sendQuestion(rawText: string) {
     const question = rawText.trim();

@@ -7,7 +7,6 @@ import { describeLineChart } from '@/lib/chartSummary';
 import { Button, Card, PageHeader } from '@/components/ui';
 import { WhatIfPanel } from '@/components/WhatIfPanel';
 import { type SavedSimulationRun } from '@/lib/api';
-import { solveCoupledOrganOde } from '@/lib/odeEngine';
 import { ORGAN_PROFILES } from '@/lib/referenceData';
 import { useOpasStore } from '@/store/useOpasStore';
 
@@ -31,32 +30,16 @@ export default function SimulationLab() {
 
   const selectedMutation = mutations.find((m) => m.id === selectedMutationId) ?? mutations[0];
 
-  const baselineResult = useMemo(
-    () =>
-      solveCoupledOrganOde({
-        affinityMult: 1.0,
-        neutralization: 1.0,
-        abTiter: 0.25,
-        spilloverMult: 1.0,
-        escapeFactor: 0.0,
-        viabilityFactor: 1.0,
-      }),
-    [],
-  );
-
-  const localLiveResult = useMemo(
-    () =>
-      solveCoupledOrganOde({
-        affinityMult,
-        neutralization,
-        abTiter,
-        spilloverMult,
-        escapeFactor: selectedMutation ? selectedMutation.escapeProbability * 0.85 : 0.4,
-        viabilityFactor: selectedMutation ? selectedMutation.viabilityScore : 0.85,
-      }),
-    [affinityMult, neutralization, abTiter, spilloverMult, selectedMutation],
-  );
-  const liveResult = backendOde ?? localLiveResult;
+  const EMPTY_ODE = {
+    series: [],
+    summary: {
+      peaks: { nasal: 0, lung: 0, gut: 0, cns: 0, liver: 0 },
+      aucs: { nasal: 0, lung: 0, gut: 0, cns: 0, liver: 0 },
+      timeToPeakHours: { nasal: 0, lung: 0, gut: 0, cns: 0, liver: 0 },
+    },
+  };
+  const liveResult = backendOde ?? EMPTY_ODE;
+  const baselinePeaks = backendOde?.baselinePeaks ?? EMPTY_ODE.summary.peaks;
 
   const chartDescription = useMemo(
     () =>
@@ -202,7 +185,7 @@ export default function SimulationLab() {
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {ORGAN_PROFILES.map((o) => {
-                    const wt = baselineResult.summary.peaks[o.id];
+                    const wt = baselinePeaks[o.id];
                     const live = liveResult.summary.peaks[o.id];
                     const deltaPct = wt > 0 ? ((live - wt) / wt) * 100 : 0;
                     return (

@@ -8,8 +8,7 @@ import type {
   OrganId,
   PathogenMode,
 } from '@/types/opas';
-import { getLayerPreset, SAMPLE_BLIND_FASTA } from '@/lib/referenceData';
-import { parseAndAnalyzeFasta } from '@/lib/fastaParser';
+import { getLayerPreset } from '@/lib/referenceData';
 import { applySiteLanguage, getStoredLanguage } from '@/lib/translate';
 import { hydratedLayers, layersForStorage, readTwinSettings, writeTwinSettings } from '@/lib/viewSettings';
 import {
@@ -77,6 +76,7 @@ function readStageTiming(job: BackendFastaJobResponse) {
 function mapBackendSimToSeries(res: BackendSimulationResponse): {
   series: OdeTimePoint[];
   summary: OdeSummaryMetrics;
+  baselinePeaks?: Record<OrganId, number>;
   solverMs?: number;
   solverBudgetMs?: number;
 } {
@@ -98,10 +98,20 @@ function mapBackendSimToSeries(res: BackendSimulationResponse): {
   }
 
   const m = sim.organ_metrics || {};
+  const wt = sim.wildtype_comparison?.organ_metrics;
   return {
     series,
     solverMs: res.solver_ms,
     solverBudgetMs: res.solver_budget_ms,
+    baselinePeaks: wt
+      ? {
+          nasal: wt.nasal?.peak_load ?? 0,
+          lung: wt.lung?.peak_load ?? 0,
+          gut: wt.gut?.peak_load ?? 0,
+          cns: wt.cns?.peak_load ?? 0,
+          liver: wt.liver?.peak_load ?? 0,
+        }
+      : undefined,
     summary: {
       peaks: {
         nasal: m.nasal?.peak_load ?? 0,
@@ -226,7 +236,13 @@ interface OpasState {
   abTiter: number;
   spilloverMult: number;
   scrubHour: number;
-  backendOde: { series: OdeTimePoint[]; summary: OdeSummaryMetrics; solverMs?: number; solverBudgetMs?: number } | null;
+  backendOde: {
+    series: OdeTimePoint[];
+    summary: OdeSummaryMetrics;
+    baselinePeaks?: Record<OrganId, number>;
+    solverMs?: number;
+    solverBudgetMs?: number;
+  } | null;
   /** Measured timing of the last blind-FASTA run, for the live stage gate. */
   stageTiming: { records: number; processingMs: number; recordsPerSecond: number; gateSeconds: number; withinGate: boolean } | null;
   /** Live reference data; null means the bundled fallback is in use. */
@@ -311,7 +327,7 @@ export const useOpasStore = create<OpasState>((set, get) => ({
 
   pathogenMode: 'viral',
   cutoffDate: '2021-10-31',
-  rawFasta: SAMPLE_BLIND_FASTA,
+  rawFasta: '',
   fastaError: null,
   mutations: [],
   selectedMutationId: null,
@@ -353,7 +369,7 @@ export const useOpasStore = create<OpasState>((set, get) => ({
         void get().syncBackendOde();
       }
     } catch {
-      set({ backendOnline: false, backendLabel: 'Local Fallback Mode' });
+      set({ backendOnline: false, backendLabel: 'Backend Offline' });
     }
   },
 
@@ -525,24 +541,10 @@ export const useOpasStore = create<OpasState>((set, get) => ({
         stageTiming: readStageTiming(job),
       });
       return;
-    } catch {
-      // Fallback to client-side Biopython-compatible parser when backend is offline
-      const parsed = parseAndAnalyzeFasta(text);
-      if (!parsed.valid) {
-        set({ isAnalyzing: false, fastaError: parsed.errorMessage ?? 'Invalid FASTA format.' });
-        return;
-      }
-      const nextMut = parsed.mutations[0];
+    } catch (err) {
       set({
         isAnalyzing: false,
-        fastaError: null,
-        mutations: parsed.mutations,
-        selectedMutationId: nextMut ? nextMut.id : '',
-        selectedOrgan: nextMut ? nextMut.primaryOrgan : 'nasal',
-        affinityMult: nextMut ? nextMut.affinityShift : 1.0,
-        backendOde: null,
-        lastSimulationId: null,
-        stageTiming: null,
+        fastaError: err instanceof Error ? err.message : 'Backend FASTA analysis failed. Ensure FastAPI is running.',
       });
     }
   },
@@ -589,14 +591,17 @@ export const useOpasStore = create<OpasState>((set, get) => ({
         backendOde: job.live_organ_simulation ? mapBackendSimToSeries(job.live_organ_simulation) : null,
         stageTiming: readStageTiming(job),
       });
-    } catch {
-      await get().analyzeFastaText(SAMPLE_BLIND_FASTA);
+    } catch (err) {
+      set({
+        isAnalyzing: false,
+        fastaError: err instanceof Error ? err.message : 'Backend sample stage test failed. Ensure FastAPI is running.',
+      });
     }
   },
 
   resetSampleFasta: () =>
     set({
-      rawFasta: SAMPLE_BLIND_FASTA,
+      rawFasta: '',
       fastaError: null,
       mutations: [],
       selectedMutationId: null,

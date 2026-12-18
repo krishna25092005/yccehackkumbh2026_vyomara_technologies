@@ -1,5 +1,4 @@
 import { useMemo } from 'react';
-import { solveCoupledOrganOde } from '@/lib/odeEngine';
 import { useOpasStore } from '@/store/useOpasStore';
 import type { OrganId } from '@/types/opas';
 
@@ -95,29 +94,10 @@ export function impactLabel(level: ImpactLevel): string {
  */
 export function useOrganImpact(enabled = true): OrganImpactMap {
   const backendOde = useOpasStore((s) => s.backendOde);
-  const mutations = useOpasStore((s) => s.mutations);
-  const selectedMutationId = useOpasStore((s) => s.selectedMutationId);
-  const affinityMult = useOpasStore((s) => s.affinityMult);
-  const neutralization = useOpasStore((s) => s.neutralization);
-  const abTiter = useOpasStore((s) => s.abTiter);
-  const spilloverMult = useOpasStore((s) => s.spilloverMult);
-
-  const mutation = mutations.find((m) => m.id === selectedMutationId) ?? mutations[0];
-  const escapeFactor = mutation ? mutation.escapeProbability * 0.85 : 0.4;
-  const viabilityFactor = mutation ? mutation.viabilityScore : 0.85;
   const backendPeaks = backendOde?.summary.peaks;
 
   return useMemo(() => {
-    if (!enabled) return EMPTY_IMPACT;
-    if (backendPeaks) return impactFromPeaks(backendPeaks);
-    const { summary } = solveCoupledOrganOde({
-      affinityMult,
-      neutralization,
-      abTiter,
-      spilloverMult,
-      escapeFactor,
-      viabilityFactor,
-    });
-    return impactFromPeaks(summary.peaks);
-  }, [enabled, backendPeaks, affinityMult, neutralization, abTiter, spilloverMult, escapeFactor, viabilityFactor]);
+    if (!enabled || !backendPeaks) return EMPTY_IMPACT;
+    return impactFromPeaks(backendPeaks);
+  }, [enabled, backendPeaks]);
 }
